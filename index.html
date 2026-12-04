@@ -3990,13 +3990,20 @@ const VROOMS = {
       { k: 'look', x: 596, y: 340, label: 'Look', text: 'The fire crackles. Your paws feel warm again.' }, { k: 'look', x: 246, y: 322, label: 'Look', text: 'The window is full of falling snow, and every flake glows gold.' },
       { k: 'exit', x: 62, y: 336, label: 'Out into the snow', to: 'square' }],
     items: [['cone', 95, 430], ['stick', 300, 438], ['stick', 700, 428], ['cone', 610, 436]] },
-  roomB: { door: 58, frames: [['frA', 585, 140, 70]], name: 'Wreath House', wall: ['rmB', 350], flo: ['#8B6A44', '#47311F'], rug: ['#3C6B49', '#E8C98A'], fire: [425, 232], back: 'square', at: [1470, 775],
-    furn: [{ s: 'table', x: 330, y: 414, h: 108 }, { s: 'chairF', x: 610, y: 350, h: 140 }, { s: 'barrel35', x: 750, y: 404, h: 105 }, { s: 'stool35', x: 525, y: 432, h: 62 }],
-    npc: { who: 'elder', stand: [570, 392], want: 'stick' },
-    hot: [{ k: 'chat', x: 610, y: 392, label: 'Chat', name: 'Mr Hollin', wants: 'stick', need: 2, story: 'sticks', lines: ['Ah, a visitor! The kettle has only just boiled.', 'Be careful on the way out. The step is slippy.'], hint: 'My fire is nearly out. If you find two sticks, I would be very grateful.' },
-      { k: 'look', x: 425, y: 300, label: 'Look', text: 'A big stone fireplace, and the kettle is singing on the hook.' }, { k: 'look', x: 130, y: 300, label: 'Look', text: 'Jars and jars of jam, honey and pickles, every one labelled.' },
-      { k: 'look', x: 660, y: 296, label: 'Look', text: 'Copper pans hang in a row, polished until you can see your whiskers.' }, { k: 'exit', x: 58, y: 288, label: 'Out into the snow', to: 'square' }],
-    items: [['cone', 520, 320], ['cone', 700, 430], ['stick', 90, 430], ['stick', 230, 300]] },
+  roomB: { full: 'rmB3', door: 52, frames: [], name: 'Wreath House', wall: ['rmB3', 450], flo: ['#8B6A44', '#47311F'], rug: ['#3C6B49', '#E8C98A'], fire: [708, 292], back: 'square', at: [1470, 775],
+    poly: [[22, 342], [200, 336], [620, 338], [645, 352], [760, 374], [795, 440], [8, 442]],
+    block: [[290, 340, 540, 372], [277, 350, 345, 410], [466, 350, 534, 412], [756, 346, 800, 364]],
+    start: [112, 374],
+    over: [
+      { y: 372, p: [[605, 655], [690, 645], [700, 540], [760, 520], [850, 540], [900, 590], [1000, 590], [1050, 640], [1120, 655], [1120, 700], [1060, 725], [1060, 772], [1040, 775], [1030, 715], [770, 760], [720, 715], [715, 772], [670, 762], [660, 715], [610, 700]] },
+      { y: 410, p: [[578, 745], [600, 730], [700, 730], [722, 750], [715, 850], [690, 862], [600, 860], [580, 845]] },
+      { y: 411, p: [[975, 745], [995, 730], [1095, 730], [1115, 750], [1110, 860], [1085, 865], [995, 862], [975, 845]] }],
+    furn: [],
+    npc: { who: 'elder', stand: [590, 404], want: 'stick' },
+    hot: [{ k: 'chat', x: 590, y: 404, label: 'Chat', name: 'Mr Hollin', wants: 'stick', need: 2, story: 'sticks', lines: ['Ah, a visitor! The kettle has only just boiled.', 'Be careful on the way out. The step is slippy.'], hint: 'My fire is nearly out. If you find two sticks, I would be very grateful.' },
+      { k: 'look', x: 662, y: 354, label: 'Look', text: 'A big stone fireplace, and the kettle is singing on the hook.' }, { k: 'look', x: 250, y: 344, label: 'Look', text: 'Jars and jars of jam, honey and pickles, every one labelled.' },
+      { k: 'look', x: 440, y: 342, label: 'Look', text: 'Copper pans hang in a row, polished until you can see your whiskers.' }, { k: 'exit', x: 62, y: 342, label: 'Out into the snow', to: 'square' }],
+    items: [['cone', 430, 428], ['cone', 700, 426], ['stick', 90, 424], ['stick', 200, 354]] },
   roomC: { door: 410, frames: [], name: "Holly Nook", wall: ['rmC', 360], flo: ['#94694A', '#4B3022'], rug: ['#6A2F7C', '#E8C98A'], fire: [180, 215], back: 'tree', at: [330, 835],
     furn: [{ s: 'chairF', x: 300, y: 352, h: 145 }, { s: 'table', x: 570, y: 408, h: 108 }, { s: 'chair35', x: 150, y: 388, h: 118 }, { s: 'basket35', x: 712, y: 405, h: 72 }],
     npc: { who: 'dame', stand: [350, 392], want: 'stick' },
@@ -4020,7 +4027,7 @@ function vPlaceInit(id) {
 function vLoad() {
   if (V.imgs) return; V.imgs = {};
   const ld = (k, f) => { const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; };
-  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
+  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
   for (const f of ['stool', 'chair', 'basket', 'barrel', 'rug']) ld('f_' + f + '35', 'game-35-' + f + '.png');
   for (const f of ['elderF', 'elderS', 'elderB', 'dameF', 'dameS', 'dameB']) ld('c_' + f, 'game-ch-' + f + '.png');
   for (let i = 1; i <= 6; i++) ld('vil' + i, 'game-37-vil' + i + '.png');
