@@ -40,11 +40,14 @@ body{font:14px/1.5 var(--sans);color:var(--ink);background:#2B3868;min-height:10
 #toastbox{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;background:#FFF6DC;color:#7A1D23;border:2px solid #E3C877;border-radius:14px;padding:8px 16px;font-family:var(--serif);font-weight:700;display:none}
 /* Mouse run (December game, earned by archiving) */
 .game-bg{align-items:center;justify-content:center}
-.game-card{width:min(940px,96vw,calc((100vh - 110px) * 1.7778 + 36px));background:var(--card);border:1px solid var(--line-2);border-radius:18px;padding:12px 18px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
-.game-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.game-bg{background:#0E0A1C;padding:0;overflow:hidden}
+.game-card{width:min(100%,calc(100vh * 1.7778));background:none;border:0;border-radius:0;padding:0;box-shadow:none}
+.game-head{position:fixed;top:10px;right:12px;z-index:75;display:flex;gap:8px;align-items:center}
+.game-head h2,.game-head .small,.game-head .spacer{display:none}
+.game-head .btn{background:rgba(20,14,34,.55);border-color:rgba(255,246,220,.5);color:#FFF6DC}
 .game-head h2{margin:0;font-family:var(--serif);font-style:italic;font-weight:700;font-size:24px;color:var(--espresso)}
 .game-head .small{color:var(--espresso-2)}
-#game,#vil{display:block;width:100%;aspect-ratio:800/450;border-radius:14px;border:2px solid #4A3426;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+#game,#vil{display:block;width:100%;aspect-ratio:800/450;border-radius:0;border:0;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
 #gameoffer{position:fixed;left:24px;bottom:24px;z-index:60;background:var(--card);border:1px solid var(--line-2);border-radius:16px;padding:12px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:6px;max-width:260px;animation:goff .35s ease-out}
 #gameoffer b{font-family:var(--serif);font-size:17px;color:var(--espresso)}
 </style>
@@ -74,7 +77,7 @@ const S = { reloadPending: false };
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
-  if (act === 'close-modal') { if (b.classList.contains('viewer-bg') && e.target.closest('.game-card')) return; $('#modal').innerHTML = ''; }
+  if (act === 'close-modal') { if (b.classList.contains('viewer-bg')) return; $('#modal').innerHTML = ''; }
   else if (act === 'run') openGame(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').innerHTML = ''; });
@@ -4384,7 +4387,7 @@ function vTunnel(c, d) {
 }
 // A chase camera, like the Mouse run: it stays close behind the mouse, zoomed in, and follows him round the scene.
 const VCAM_AY = 330;
-function vCamZ() { const d = clamp((V.m.y - (V.out ? 250 : 300)) / 190, 0, 1); return V.out ? 2.3 - .6 * d : 1.7 - .3 * d; }
+function vCamZ() { const d = clamp((V.m.y - (V.out ? 250 : 300)) / 190, 0, 1); return V.out ? 1 : 1.7 - .3 * d; }
 function vCamStep(dt) {
   const z = vCamZ(), m = V.m, bob = m.mv ? Math.sin(m.ph * 2) * 1.2 : 0, tx = clamp(m.x + (m.lx || 0) * 46 / z * 1.6, 400 / z, 800 - 400 / z), ty = clamp(m.y + (m.ly || 0) * 22 / z + bob / z, VCAM_AY / z, 450 - (450 - VCAM_AY) / z);
   if (!V.cam || V.cam.snap) { V.cam = { x: tx, y: ty, z }; return; }
