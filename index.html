@@ -4431,7 +4431,8 @@ async function mxsFetch(url, o) {
 }
 function mxsPack() { const keys = {}; for (const k of MXS.keys) { const v = mxsGet(k); if (v !== null) keys[k] = v; } return keys; }
 async function mxsPush() {
-  const tok = mxsToken(); if (!tok) return; const at = +mxsGet('mxs_lw') || Date.now(), body = JSON.stringify({ keys: mxsPack(), at });
+  const tok = mxsToken(); if (!tok) return; const keys = mxsPack(); if (!Object.keys(keys).length) return;   // never put an empty save into Drive
+  const at = +mxsGet('mxs_lw') || Date.now(), body = JSON.stringify({ keys, at });
   if (MXS.fid) await mxsFetch('https://www.googleapis.com/upload/drive/v3/files/' + MXS.fid + '?uploadType=media', { method: 'PATCH', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body });
   else {
     const f = new FormData(); f.append('metadata', new Blob([JSON.stringify({ name: MXS.file, parents: ['appDataFolder'] })], { type: 'application/json' })); f.append('file', new Blob([body], { type: 'application/json' }));
