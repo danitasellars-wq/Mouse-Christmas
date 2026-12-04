@@ -4460,7 +4460,22 @@ const W3 = { F: 520, pitch: .21, camDist: 3.3, camH: 1.85, ready: false, cam: { 
 const W3R = { sq: [-27, 27, -4, 26], st: [-3, 3, 26, 32], te: [-27, 27, 32, 58] };
 const w3In = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 const w3Walk = (x, z) => w3In(W3R.sq, x, z) || w3In(W3R.st, x, z) || w3In(W3R.te, x, z);
-function w3Gy(x, z) { if (w3In(W3R.te, x, z)) return 2.4; if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor(z - 26) + 1) * .4); return 0; }
+const W3FLAT = [[-17, 11, 6.5], [17, 9, 6.5], [0, 15, 4.5], [23, 15, 6], [-14, 41, 6.5], [19, 40, 6.5], [11, 48, 7], [-19, 51, 6.5], [3, 55, 6.5], [-14, 38, 3.5], [0, -1, 3]];
+const W3MND = [[-12, -1, 5, .95], [13, 19, 5.5, 1.0], [-21, 19, 5, .85], [22, 1, 4.5, .75], [-6, 49, 5, .95], [14, 56, 4.5, .85], [-24, 44, 5, .8], [6, 36, 4, .6], [-8, 7, 3.5, .55]];
+const w3Ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function w3Off(x, z) {   // gentle rolling snow: low swells plus a few round drifts, flattened round the doors and the steps
+  let h = .95 * (.55 * Math.sin(x * .16 + .7) * Math.sin(z * .13 + 1.1) + .3 * Math.sin(x * .31 - z * .27 + 2) + .22 * Math.cos(z * .41 + x * .12));
+  for (const m of W3MND) { const d2 = (x - m[0]) * (x - m[0]) + (z - m[1]) * (z - m[1]); if (d2 < m[2] * m[2] * 9) h += m[3] * 1.25 * Math.exp(-d2 / (m[2] * m[2])); }
+  let f = z < 32 ? 1 - w3Ss(17, 23, z) : w3Ss(34, 38.5, z);
+  if (f <= 0) return 0;
+  for (const q of W3FLAT) { const d = Math.hypot(x - q[0], z - q[1]); if (d < q[2]) f *= w3Ss(q[2] * .5, q[2], d); }
+  return h * f;
+}
+const w3T = (x, z) => (z >= 32 ? 2.4 : 0) + w3Off(x, z);    // the ground itself
+const W3G = { off: new Float32Array(150 * 150).fill(NaN), lt: new Float32Array(300 * 300).fill(-1) };   // remembered heights (whole numbers) and lamp light (halves): the land never changes
+function w3OffI(x, z) { const i = x + 75, j = z + 45; if (i < 0 || i >= 150 || j < 0 || j >= 150) return w3Off(x, z); const k = i * 150 + j; let v = W3G.off[k]; if (v !== v) v = W3G.off[k] = w3Off(x, z); return v; }
+function w3LightC(x, z) { const i = ((x + 75) * 2) | 0, j = ((z + 45) * 2) | 0; if (i < 0 || i >= 300 || j < 0 || j >= 300) return w3Light(x, z); const k = i * 300 + j; let v = W3G.lt[k]; if (v < 0) v = W3G.lt[k] = w3Light(x, z); return v; }
+function w3Gy(x, z) { if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor(z - 26) + 1) * .4); return w3T(x, z); }
 const w3Ang = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const W3PATH = [[[0, -4], [-1, 6], [-4, 14], [-2, 22], [0, 32], [0, 40], [-14, 40]], [[-4, 14], [-17, 10]], [[-1, 6], [17, 8]], [[3, 8], [22, 14]], [[0, 40], [9, 46]]];
 const W3FOG = [43, 56, 104];
@@ -4470,7 +4485,7 @@ function w3Build() {
   if (W3.ready) return; W3.ready = true;
   for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['fence', 2], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) { try { sprMake(n, v); } catch (e) {} }
   const R = w3Rng(7), ro = (a, b) => a + (b - a) * R(), O = W3.objs, ci = W3.circ;
-  const bld = (img, x, z, h, y, r) => { O.push({ k: 'img', img, x, z, y: y || 0, h }); if (r) ci.push([x, z + 1, r]); };
+  const bld = (img, x, z, h, y, r) => { O.push({ k: 'img', img, x, z, y: w3Gy(x, z), h }); if (r) ci.push([x, z + 1, r]); };
   bld('b_cottage', -17, 11, 5.4, 0, 2.7); bld('b_rootdoor', 17, 9, 5.8, 0, 2.9); bld('b_well', 0, 15, 3.5, 0, 1.5); bld('b_sign', 5, 2, 3.8, 0, .5);
   O.push({ k: 'tunnel', x: 23, z: 15, y: 0, h: 5.6 }); ci.push([23, 16, 2.3]);
   bld('b_trunk', -14, 41, 8.6, 2.4, 3.4); bld('b_tree', 11, 48, 11, 2.4, 3.6); bld('b_cottage', 19, 40, 5.4, 2.4, 2.7); bld('b_rootdoor', -19, 51, 5.8, 2.4, 2.9); bld('b_trunk', 3, 55, 9, 2.4, 3.4);
@@ -4478,10 +4493,10 @@ function w3Build() {
   for (const [x, z] of [[-9, 6], [9, 7], [-5, 16], [5, 17], [-2, 1], [4, 25], [-4, 25], [-8, 37], [8, 40], [0, 50], [15, 14], [-13, 16]]) { O.push({ k: 'spr', n: 'lantern', v: 0, x, z, y: w3Gy(x, z), h: 3.3, lamp: 1 }); W3.lamps.push([x, z, 1]); }
   for (const [x, z] of [[-17, 9.2], [17, 7.4], [23, 13], [-14, 39.5], [0, 15]]) W3.lamps.push([x, z, .9]);
   // forest all round, bushes and rocks along the edges
-  for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 63) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: z >= 30 ? 2.4 : 0, h: ro(13, 20), flip: R() < .5 }); }
+  for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 63) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: w3T(x, z), h: ro(13, 20), flip: R() < .5 }); }
   for (let i = 0; i < 70; i++) { const side = R(), x = side < .35 ? ro(-26, -22) : side < .7 ? ro(22, 26) : ro(-26, 26), z = side < .7 ? ro(-3, 26) : (R() < .5 ? ro(-4, -2) : ro(33, 57)); if (w3In(W3R.st, x, z)) continue; if (x > 20 && x < 26 && z > 12 && z < 19) continue; const n = R() < .5 ? 'holly' : R() < .5 ? 'hedge' : 'shrub'; O.push({ k: 'spr', n, v: (R() * 3) | 0, x, z, y: w3Gy(x, z), h: ro(1.5, 2.4), flip: R() < .5 }); ci.push([x, z, .7]); }
   for (let i = 0; i < 26; i++) { const x = ro(-24, 24), z = R() < .6 ? ro(0, 24) : ro(34, 56); if (w3In(W3R.st, x, z)) continue; const n = R() < .5 ? 'rock' : R() < .5 ? 'stump' : 'mush'; O.push({ k: 'spr', n, v: (R() * (n === 'rock' ? 3 : 2)) | 0, x, z, y: w3Gy(x, z), h: n === 'mush' ? .5 : n === 'stump' ? 1.1 : .9, flip: R() < .5 }); if (n !== 'mush') ci.push([x, z, .6]); }
-  for (let x = -25; x <= 25; x += 3.4) O.push({ k: 'spr', n: 'fence', v: (x * 7 | 0) & 1, x, z: -3.6, y: 0, h: 1.5, flip: R() < .5 });
+  for (let x = -25; x <= 25; x += 3.4) O.push({ k: 'spr', n: 'fence', v: (x * 7 | 0) & 1, x, z: -3.6, y: w3Gy(x, -3.6), h: 1.5, flip: R() < .5 });
   // the steps: each one is a block with a snowy top, a stone face and sides
   const stone = [138, 118, 98], top = [226, 234, 250], F = W3.faces;
   const box = (x0, x1, z0, z1, y0, y1) => {
@@ -4502,10 +4517,27 @@ function w3Build() {
   add(find(tr, h => h.to === 'roomC'), -14, 40.5); for (const [id, x, z] of [['alder', 4, 45], ['mrsalder', 7, 46.5], ['nettle', -6, 38]]) add(find(tr, h => h.id === id), x, z);
   W3.hot = H.map(h => { h.label = h.label; return h; });
   W3.items = [['cone', -11, 3], ['cone', 7, -1], ['cone', 19, 3], ['cone', 14, 21], ['cone', -20, 20], ['cone', -3, 41], ['cone', 15, 52], ['stick', -22, 8], ['stick', 8, 12], ['stick', -8, 22], ['stick', 20, 22], ['stick', 6, 36], ['stick', -18, 46], ['stick', 22, 54]].map((a, i) => ({ k: a[0], x: a[1], y: a[2], i }));
+  w3Ribs();
+  for (let i = 0; i < 60; i++) { const x = ro(-26, 26), z = R() < .7 ? ro(-3, 25) : ro(33, 57); if (w3In(W3R.st, x, z) || w3PathD(x, z) < 2) continue; if (W3FLAT.some(q => Math.hypot(x - q[0], z - q[1]) < q[2] * .8)) continue; O.push({ k: 'drift', x, z, y: w3Gy(x, z), r: ro(.8, 2.1) }); }
+  for (let i = 0; i < 130; i++) { const x = ro(-26, 26), z = R() < .7 ? ro(-3, 25) : ro(33, 57); if (w3In(W3R.st, x, z) || w3PathD(x, z) < 1.4) continue; if (z > 24.5 && z < 33) continue; O.push({ k: 'spr', n: 'sprig', v: (R() * 2) | 0, x, z, y: w3Gy(x, z), h: ro(.35, .75), flip: R() < .5 }); }
+}
+function w3Ribs() {   // the little paths: smoothed ribbons laid on the ground, a snow-trodden edge and a warmer middle
+  const out = [];
+  for (const P of W3PATH) {
+    let pts = P.map(p => p.slice());
+    for (let it = 0; it < 2; it++) { const n = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; n.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } n.push(pts[pts.length - 1]); pts = n; }
+    const acc = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 1.1)); for (let k = 0; k < n; k++) acc.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } acc.push(pts[pts.length - 1]);
+    for (let i = 0; i < acc.length - 1; i++) {
+      const a = acc[i], b = acc[i + 1]; if ((a[1] > 25.2 && a[1] < 32.8) || (b[1] > 25.2 && b[1] < 32.8)) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, wv = 1 + .12 * Math.sin(i * .9 + a[0] * .5), mk = hw => [[a[0] + nx * hw, a[1] + nz * hw], [b[0] + nx * hw, b[1] + nz * hw], [b[0] - nx * hw, b[1] - nz * hw], [a[0] - nx * hw, a[1] - nz * hw]].map(q => [q[0], w3T(q[0], q[1]) + .025, q[1]]);
+      out.push({ mx: (a[0] + b[0]) / 2, my: w3T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), mz: (a[1] + b[1]) / 2, e: mk(1.3 * wv), c: mk(.88 * wv) });
+    }
+  }
+  W3.ribs = out;
 }
 
 function w3Enter(id, at) {
-  w3Build(); const P = VPLACES.square; V.place = 'square'; V.out = true; V.pl = P; V.target = null; V.act = null; V.npc = null; V.walkers = []; V.cam = null;
+  w3Build(); const P = VPLACES.square; V.place = 'square'; V.out = true; V.pl = P; V.target = null; V.act = null; V.npc = null; V.walkers = []; V.cam = null; V.prints = [];
   V.poly = [[-27, -4], [27, -4], [27, 58], [-27, 58]]; V.hotc = W3.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y })); V.items = W3.items;
   const m = V.m; let x = 0, z = -1, hd = 0;
   if (V.back3) { const d = V.back3; x = d.x; z = d.z - 3.6; hd = Math.atan2(-d.x * .4, 12 - z); if (d.z > 30) { z = d.z - 3.6; hd = Math.atan2(-d.x * .3, 44 - z); } V.back3 = null; }
@@ -4514,22 +4546,36 @@ function w3Enter(id, at) {
   const now = V.t; for (const it of V.items) { const g = V.got['square' + it.i]; it.got = g != null && now - g < 70; }
 }
 
+const w3Lv = z => z < 25.6 ? 0 : z < 32 ? 1 : 2;
+function w3Goal(m, T) {   // where to head for right now: straight at it, or round by the steps when it is on another level
+  const lm = w3Lv(m.y), lt = w3Lv(T.y); if (lm === lt) return [T.x, T.y, 1];
+  const ax = Math.abs(m.x);
+  if (lm === 0) return ax > 1.8 ? [0, 24, 0] : lt === 1 ? [T.x, T.y, 1] : [0, 33.6, 0];
+  if (lm === 2) return ax > 1.8 ? [0, 34.5, 0] : lt === 1 ? [T.x, T.y, 1] : [0, 24.6, 0];
+  return lt === 2 ? [0, 33.6, 0] : [0, 24.6, 0];
+}
+const w3Ok = (x, z) => w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35);
 function w3Move(dt) {
   const m = V.m; m.hd = m.hd || 0; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
   const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
-  if (!turn && !fwd && V.target) {   // tap to walk: turn towards the spot, then go
-    const dx = V.target.x - m.x, dz = V.target.y - m.y, d = Math.hypot(dx, dz);
-    if (d < .5) { V.target = null; if (V.act) V.act = null; } else { const da = w3Ang(Math.atan2(dx, dz) - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15; }
+  if (!turn && !fwd && V.target) {   // tap to walk: turn towards the spot (round things in the way, up and down the steps), then go
+    const G = w3Goal(m, V.target), dx = G[0] - m.x, dz = G[1] - m.y, d = Math.hypot(dx, dz);
+    if (G[2] && d < .5) { V.target = null; if (V.act) V.act = null; }
+    else {
+      const a0 = Math.atan2(dx, dz); let want = a0; const sd = V.sdir || 1;
+      for (const o of [0, .45 * sd, .9 * sd, 1.4 * sd, -.45 * sd, -.9 * sd, -1.4 * sd]) { const a = a0 + o, look = Math.min(1.3, d); if (w3Ok(m.x + Math.sin(a) * look, m.y + Math.cos(a) * look)) { want = a; if (o) V.sdir = Math.sign(o); break; } }
+      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15;
+    }
   }
   m.hd += tr * 2.4 * dt; m.sp = clamp((m.sp || 0) + (go ? dt * 6 : -dt * 10), 0, 1);
   let moved = false;
   if (go && m.sp > 0) {
     const v = (go > 0 ? 3.7 : 2.2) * m.sp * dt * Math.abs(go), nx = m.x + Math.sin(m.hd) * v * Math.sign(go), nz = m.y + Math.cos(m.hd) * v * Math.sign(go);
-    const ok = (x, z) => w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35);
-    if (ok(nx, nz)) { m.x = nx; m.y = nz; moved = true; } else if (ok(nx, m.y)) { m.x = nx; moved = true; } else if (ok(m.x, nz)) { m.y = nz; moved = true; } else if (V.target) { V.target = null; V.act = null; }
+    if (w3Ok(nx, nz)) { m.x = nx; m.y = nz; moved = true; } else if (w3Ok(nx, m.y)) { m.x = nx; moved = true; } else if (w3Ok(m.x, nz)) { m.y = nz; moved = true; } else if (V.target) { V.target = null; V.act = null; }
   }
   m.mv = moved; if (moved) m.ph += dt * 13; m.up = true;
-  m.yy += (w3Gy(m.x, m.y) - m.yy) * Math.min(1, dt * 12);
+  if (moved) { const P = V.prints || (V.prints = []), l = P[P.length - 1]; if (!l || Math.hypot(l.x - m.x, l.z - m.y) > .8) { P.push({ x: m.x, z: m.y, a: m.hd, s: l ? -l.s : 1, t: V.t }); if (P.length > 70) P.shift(); } }
+  m.yy += (w3Gy(m.x, m.y) - m.yy) * Math.min(1, dt * 14);
   // the camera: close behind, swinging round after him
   const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
   const tx = m.x - Math.sin(C.yaw) * W3.camDist, tz = m.y - Math.cos(C.yaw) * W3.camDist, k = 1 - Math.exp(-dt * 8);
@@ -4542,9 +4588,12 @@ function w3Cs(x, y, z) {
   return [r, dy * cp + f * sp, f * cp - dy * sp];
 }
 function w3Scr(x, y, z) { const p = w3Cs(x, y, z), F = W3.F; return p[2] > .05 ? [400 + F * p[0] / p[2], 225 - F * p[1] / p[2], p[2]] : null; }
-function w3Ray(sx, sy) {   // where a tap lands on the ground
+function w3Ray(sx, sy) {   // where a tap lands on the ground (marched along the ray until it meets the snow)
   const C = W3.cam, F = W3.F, xr = (sx - 400) / F, up = (225 - sy) / F, cp = Math.cos(W3.pitch), sp = Math.sin(W3.pitch), zf = cp + up * sp, dy = up * cp - sp;
-  if (dy >= -.01) return null; const cy = Math.cos(C.yaw), sy2 = Math.sin(C.yaw), dx = xr * cy + zf * sy2, dz = -xr * sy2 + zf * cy, t = (V.m.yy - C.y) / dy; return [C.x + dx * t, C.z + dz * t];
+  if (dy >= -.01) return null; const cy = Math.cos(C.yaw), sy2 = Math.sin(C.yaw), dx = xr * cy + zf * sy2, dz = -xr * sy2 + zf * cy;
+  const hit = t => C.y + dy * t - w3Gy(C.x + dx * t, C.z + dz * t);
+  for (let t = .4; t < 110; t += .5) { if (hit(t) < 0) { let lo = t - .5, hi = t; for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (hit(mid) < 0) hi = mid; else lo = mid; } return [C.x + dx * hi, C.z + dz * hi]; } }
+  return null;
 }
 function w3Fog(col, d, a) { const f = clamp((d - 14) / 46, 0, 1) * (a == null ? 1 : a); return `rgb(${col[0] + (W3FOG[0] - col[0]) * f | 0},${col[1] + (W3FOG[1] - col[1]) * f | 0},${col[2] + (W3FOG[2] - col[2]) * f | 0})`; }
 function w3Quad(c, pts, fill, edge) {   // pts: world [x,y,z] x4; clipped against the near plane
@@ -4560,19 +4609,29 @@ function w3Draw(c) {
   const C = W3.cam, F = W3.F, hy = 225 - F * Math.tan(W3.pitch);
   let g = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); c.fillStyle = g; c.fillRect(0, 0, 800, 450);
   c.fillStyle = `rgb(${W3FOG})`; c.fillRect(0, Math.max(0, hy), 800, 450);
-  // snow flakes drift with the sky; the ground is a grid of snowy tiles, nearest drawn last
-  const tiles = [], cx0 = Math.floor(C.x / 2) * 2, cz0 = Math.floor(C.z / 2) * 2;
-  for (let ix = -19; ix <= 19; ix++) for (let iz = -19; iz <= 19; iz++) {
-    const x0 = cx0 + ix * 2, z0 = cz0 + iz * 2, mx = x0 + 1, mz = z0 + 1, h = mz >= 32 ? 2.4 : 0, p = w3Cs(mx, h, mz); if (p[2] < -2 || p[2] > 64) continue;
-    const sx = 400 + F * p[0] / Math.max(p[2], .4); if (sx < -500 || sx > 1300) continue; tiles.push([p[2], x0, z0, h]);
-  }
+  // the ground: fine snowy tiles near and ahead of the camera, coarser ones further out; each corner sits on the real hill, nearest drawn last
+  const tiles = [], cx0 = Math.floor(C.x / 2) * 2, cz0 = Math.floor(C.z / 2) * 2, fx = Math.round((C.x + Math.sin(C.yaw) * 9) / 2) * 2, fz = Math.round((C.z + Math.cos(C.yaw) * 9) / 2) * 2, FH = 12;
+  const addTile = (x0, z0, s) => { const mx = x0 + s / 2, mz = z0 + s / 2, p = w3Cs(mx, z0 >= 32 ? 2.4 : 0, mz); if (p[2] < -2 || p[2] > 64) return; const sx = 400 + F * p[0] / Math.max(p[2], .4); if (sx < -500 || sx > 1300) return; tiles.push([p[2], x0, z0, s]); };
+  for (let x0 = fx - FH; x0 < fx + FH; x0++) for (let z0 = fz - FH; z0 < fz + FH; z0++) addTile(x0, z0, 1);
+  for (let ix = -19; ix <= 19; ix++) for (let iz = -19; iz <= 19; iz++) { const x0 = cx0 + ix * 2, z0 = cz0 + iz * 2; if (x0 >= fx - FH && x0 + 2 <= fx + FH && z0 >= fz - FH && z0 + 2 <= fz + FH) continue; addTile(x0, z0, 2); }
+  if (W3.ribs) for (const r of W3.ribs) { const p = w3Cs(r.mx, r.my, r.mz); if (p[2] < -1 || p[2] > 60) continue; tiles.push([p[2] - 1.7, r]); }
   tiles.sort((a, b) => b[0] - a[0]);
-  for (const [d, x0, z0, h] of tiles) {
-    const mx = x0 + 1, mz = z0 + 1, lt = w3Light(mx, mz), pd = w3PathD(mx, mz), pa = clamp(1 - pd / 2.3, 0, 1), n = (((x0 * 73856093) ^ (z0 * 19349663)) & 255) / 255 - .5;
-    const base = [205 + n * 9, 216 + n * 8, 246 + n * 6], warm = [255, 224, 168], pth = [226, 206, 178], w = lt * .62;
-    const col = [0, 1, 2].map(i => (base[i] * (1 - w) + warm[i] * w) * (1 - pa * .5) + pth[i] * pa * .5 * (.78 + lt * .22));
-    const sh = .66 + .34 * Math.min(1, lt + .35); w3Quad(c, [[x0, h, z0], [x0 + 2, h, z0], [x0 + 2, h, z0 + 2], [x0, h, z0 + 2]], w3Fog(col.map(v => v * sh), d), true);
+  const e = .001;
+  for (const t of tiles) {
+    const d = t[0];
+    if (t.length === 2) { const r = t[1], lt = w3LightC(Math.round(r.mx * 2) / 2, Math.round(r.mz * 2) / 2), sh = .66 + .34 * Math.min(1, lt + .35), wl = lt * .5, d2 = d + 1.7;
+      const mix = (a, b) => [0, 1, 2].map(i => (a[i] * (1 - wl) + 255 * [1, .86, .66][i] * wl) * sh * b);
+      w3Quad(c, r.e, w3Fog(mix([206, 209, 228], 1), d2), true); w3Quad(c, r.c, w3Fog(mix([226, 212, 188], 1), d2), true); continue; }
+    const x0 = t[1], z0 = t[2], s = t[3], mx = x0 + s / 2, mz = z0 + s / 2, lt = w3LightC(mx, mz), n = (((x0 * 73856093) ^ (z0 * 19349663)) & 255) / 255 - .5;
+    const bz = z0 >= 32 ? 2.4 : 0, ha = bz + w3OffI(x0, z0), hb = bz + w3OffI(x0 + s, z0), hc = bz + w3OffI(x0 + s, z0 + s), hd = bz + w3OffI(x0, z0 + s);
+    const gx = ((hb + hc) - (ha + hd)) / (2 * s), gz = ((hd + hc) - (ha + hb)) / (2 * s), dn = (.45 * gx + .75 - .5 * gz) / Math.sqrt(gx * gx + 1 + gz * gz), kk = clamp(1 + .8 * (dn - .75), .82, 1.1);
+    const base = [212 + n * 4, 222 + n * 4, 247 + n * 3], warm = [255, 224, 168], w = lt * .62;
+    const col = [0, 1, 2].map(i => base[i] * (1 - w) + warm[i] * w), sh = (.66 + .34 * Math.min(1, lt + .35)) * kk;
+    w3Quad(c, [[x0, ha, z0], [x0 + s, hb, z0], [x0 + s, hc, z0 + s], [x0, hd, z0 + s]], w3Fog(col.map(v => v * sh), d), true);
+    if (s === 1 && d < 22) { let q = (x0 * 928371 + z0 * 523) & 1023; const rnd = () => { q = (q * 1103515245 + 12345) & 0x7fffffff; return (q >> 8) / 8388608; };
+      for (let i = 0; i < 3; i++) { const fxx = x0 + rnd(), fzz = z0 + rnd(), pp = w3Cs(fxx, (ha + hc) / 2 + .01, fzz); if (pp[2] < .6) continue; const rw = (.025 + rnd() * .05) * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = i ? 'rgba(255,255,255,.55)' : 'rgba(150,165,205,.22)'; c.beginPath(); c.ellipse(X, Y, rw, rw * .32, 0, 0, 7); c.fill(); } }
   }
+  for (const f of V.prints || []) { const age = V.t - f.t; if (age > 24) continue; const g = w3Gy(f.x, f.z), pp = w3Cs(f.x + Math.cos(f.a) * f.s * .16, g + .03, f.z - Math.sin(f.a) * f.s * .16); if (pp[2] < .6 || pp[2] > 30) continue; const rw = .13 * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = `rgba(120,135,180,${.34 * (1 - age / 24)})`; c.beginPath(); c.ellipse(X, Y, rw, rw * .36, 0, 0, 7); c.fill(); }
   // everything that stands up, far to near
   const L = [];
   const add = (zz, f) => L.push([zz, f]);
@@ -4595,6 +4654,7 @@ function w3Obj(c, o, p) {
   else if (o.k === 'tunnel') { const a = V.imgs && V.imgs.f_rootarch, t = V.imgs && V.imgs.f_tunnelin; if (!a) return; const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], k = o.h * F / p[2] / a.height; if (t) c.drawImage(t, sx - t.width * k * .26, sy - t.height * k * .62, t.width * k * .5, t.height * k * .6); w3Spr(c, { c: a, ax: a.width / 2, ay: a.height }, p, o.h, false, fade); c.save(); c.globalCompositeOperation = 'lighter'; const r = a.width * k * .45, gl = c.createRadialGradient(sx, sy - o.h * F / p[2] * .3, 4, sx, sy - o.h * F / p[2] * .3, r); gl.addColorStop(0, 'rgba(255,190,90,' + (.2 + .05 * Math.sin(V.t * 3)) + ')'); gl.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = gl; c.fillRect(sx - r, sy - r * 2, r * 2, r * 2); c.restore(); }
   else if (o.k === 'spr') { const S = SPR[o.n], sp = S && S[o.v % S.length]; if (!sp) return; if (o.n !== 'tree' && o.n !== 'lantern') w3Shadow(c, p, o.h * .35, .18); const r = w3Spr(c, sp, p, o.h, o.flip, fade);
     if (o.lamp && r) { const gx = r[0] + (o.flip ? -1 : 1) * 34 * r[2], gy = r[1] - 124 * r[2], rad = 120 * r[2] * (1 + Math.sin(V.t * 9 + o.x) * .05); c.save(); c.globalCompositeOperation = 'lighter'; const gl = c.createRadialGradient(gx, gy, 2, gx, gy, rad); gl.addColorStop(0, 'rgba(255,214,130,.85)'); gl.addColorStop(1, 'rgba(255,214,130,0)'); c.fillStyle = gl; c.fillRect(gx - rad, gy - rad, rad * 2, rad * 2); c.restore(); } }
+  else if (o.k === 'drift') { if (p[2] < .5) return; const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = o.r * F / p[2]; c.fillStyle = w3Fog([196, 207, 236], p[2]); c.beginPath(); c.ellipse(sx, sy, r, r * .26, 0, 0, Math.PI); c.fill(); c.fillStyle = w3Fog([240, 245, 255], p[2]); c.beginPath(); c.ellipse(sx, sy, r, r * .34, 0, Math.PI, 2 * Math.PI); c.fill(); }
   else if (o.k === 'npc') { const im = V.imgs && V.imgs[o.img]; if (!im) return; w3Shadow(c, p, .5, .3); const bob = Math.sin(V.t * 1.7 + o.ph) * .02, q = [p[0], p[1] + bob, p[2]]; w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, q, o.h, false, fade); }
 }
 function w3Item(c, it, gy) {
