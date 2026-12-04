@@ -4035,9 +4035,10 @@ function openVillage() {
     flakes: Array.from({ length: 70 }, () => ({ x: Math.random() * 800, y: Math.random() * 450, r: 1 + Math.random() * 2.6, v: 18 + Math.random() * 40 })) };
   artLoad(); vLoad(); vEnter('square', null, true);
   cv.addEventListener('pointerdown', e => {
-    e.preventDefault(); const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 800 / r.width, y = (e.clientY - r.top) * 450 / r.height;
+    e.preventDefault(); const r = cv.getBoundingClientRect(); let x = (e.clientX - r.left) * 800 / r.width, y = (e.clientY - r.top) * 450 / r.height;
     if (V.story || V.say) { vAdvance(); return; }
-    if (V.prompt && Math.abs(x - clamp(V.prompt.x, 120, 680)) < 130 && Math.abs(y - (V.prompt.y - 74 < 30 ? V.prompt.y + 30 : V.prompt.y - 74)) < 18) { vDo(V.prompt.key); return; }
+    if (V.prompt && V.prompt.sx != null && Math.abs(x - V.prompt.sx) < 130 && Math.abs(y - V.prompt.sy) < 22) { vDo(V.prompt.key); return; }
+    [x, y] = vS2W(x, y);
     const hs = vHot(); let best = null, bd = 34; for (const h of hs) { const d = Math.hypot(h.cx - x, h.cy - 40 * 0 - y); if (d < bd) { bd = d; best = h; } }
     for (const h of hs) { const d = Math.hypot(h.lx - x, h.ly - y); if (d < 40 && d < bd + 20) { best = h; bd = d; } }
     if (best) { V.target = { x: best.cx, y: best.cy }; V.act = best; } else { V.target = { x, y }; V.act = null; }
@@ -4059,7 +4060,7 @@ function vEnter(id, at, first) {
     const nn = P.npc; V.npc = { x: nn.stand[0], y: nn.stand[1], dir: 1, ph: 0, q: [], hop: 0, mx: 0, my: 1 };
   }
   const sp = at ? (out ? [at[0] * VK, at[1] * VK] : at) : (out ? P.spawnc : [400, 410]);
-  V.m.x = sp[0]; V.m.y = sp[1]; V.m.up = false; vWalkersInit();
+  V.m.x = sp[0]; V.m.y = sp[1]; V.m.up = false; vWalkersInit(); V.cam = null;
   if (!out) { V.m.x = 400; V.m.y = 425; } else V.npc = null;
   // things picked up before come back after a minute or so
   const now = V.t; for (const it of V.items) { const g = V.got[id + it.i]; it.got = g != null && now - g < 70; }
@@ -4155,7 +4156,7 @@ function vLoop(ts, id) {
   try { vFrame(ts); } catch (e) { console.warn('village', e); }
 }
 function vFrame(ts) {
-  const dt = Math.min(.033, V.last ? (ts - V.last) / 1000 : 0); V.last = ts; V.t += dt;
+  const dt = Math.min(.033, V.last ? (ts - V.last) / 1000 : 0); V.last = ts; V.t += dt; V.dt = dt;
   if (V.story) V.story.t += dt;
   if (V.msgT > 0) V.msgT -= dt;
   if (V.carry > 0) V.carry -= dt;
@@ -4352,19 +4353,32 @@ function vTunnel(c, d) {
   c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y - h * .32, 4, x, y - h * .32, w * .35); g.addColorStop(0, 'rgba(255,190,90,' + (.22 + .05 * Math.sin(V.t * 3)) + ')'); g.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = g; c.fillRect(x - w * .4, y - h * .8, w * .8, h * .8);
   c.restore();
 }
+// A chase camera, like the Mouse run: it stays close behind the mouse, zoomed in, and follows him round the scene.
+const VCAM_AY = 330;
+function vCamZ() { return V.out ? 2.0 : 1.5; }
+function vCamStep(dt) {
+  const z = vCamZ(), m = V.m, tx = clamp(m.x, 400 / z, 800 - 400 / z), ty = clamp(m.y, VCAM_AY / z, 450 - (450 - VCAM_AY) / z);
+  if (!V.cam || V.cam.snap) { V.cam = { x: tx, y: ty, z }; return; }
+  const k = 1 - Math.exp(-dt * 5.5); V.cam.x += (tx - V.cam.x) * k; V.cam.y += (ty - V.cam.y) * k; V.cam.z += (z - V.cam.z) * k;
+}
+function vS2W(sx, sy) { const C = V.cam || { x: 400, y: 225, z: 1 }; return [(sx - 400) / C.z + C.x, (sy - VCAM_AY) / C.z + C.y]; }
+function vW2S(wx, wy) { const C = V.cam || { x: 400, y: 225, z: 1 }; return [(wx - C.x) * C.z + 400, (wy - C.y) * C.z + VCAM_AY]; }
 function vDraw() {
   const c = V.ctx, cv = V.cv, w = cv.clientWidth || 800, dpr = window.devicePixelRatio || 1, pw = Math.round(w * dpr), ph = Math.round(w * dpr * 450 / 800);
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
   c.setTransform(pw / 800, 0, 0, pw / 800, 0, 0); c.fillStyle = '#1B1630'; c.fillRect(0, 0, 800, 450);
-  const P = V.pl;
+  const P = V.pl; vCamStep(V.dt || .016); const C = V.cam;
+  c.save(); c.translate(400, VCAM_AY); c.scale(C.z, C.z); c.translate(-C.x, -C.y);
   if (V.out) { const im = V.imgs && V.imgs[P.img]; if (im) c.drawImage(im, 0, 0, 800, 450); } else vRoom(c);
   // things and the mouse, back to front
   const list = []; for (const it of V.items) if (!it.got) list.push({ y: it.y, f: () => vItem(c, it) }); list.push({ y: V.m.y, f: () => vMouse(c) }); if (V.out && P.deco) for (const d of P.deco) list.push({ y: d.y * VK, f: () => (d.k === 'post' ? vPost(c, d) : vTunnel(c, d)) }); if (V.walkers) for (const w of V.walkers) list.push({ y: w.y, f: () => vWalkerDraw(c, w) }); if (!V.out && V.npc) list.push({ y: V.npc.y, f: () => vNpcDraw(c) }); if (!V.out) for (const fu of V.pl.furn) if (!fu.wall) list.push({ y: fu.y, f: () => vFurn(c, fu) });
   list.sort((a, b) => a.y - b.y); for (const o of list) o.f();
   // neighbours who are waiting for something you are carrying
   for (const h of V.hotc) if (h.k === 'npc' && h.wants && V[h.wants] >= h.need && !V.say) { const bob = Math.sin(V.t * 4) * 3; vTxt(c, '!', h.cx, h.cy - 62 + bob, 22, '#FFE08A'); }
-  const pr = vPrompt(); V.prompt = pr; if (pr) vTxt(c, pr.key + '  ' + pr.label, clamp(pr.x, 120, 680), pr.y - 74 < 30 ? pr.y + 30 : pr.y - 74, 14);
+  const pr = vPrompt(); V.prompt = pr;
   c.fillStyle = '#FFE9A8'; for (const q of V.sparks) { c.globalAlpha = clamp(q.life * 2, 0, 1); c.beginPath(); c.arc(q.x, q.y, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
+  c.restore();   // back to the screen: the prompt, snow and labels do not move with the camera
+  if (pr) { const sp = vW2S(pr.x, pr.y); pr.sx = clamp(sp[0], 130, 670); pr.sy = Math.max(34, sp[1] - 74 * C.z * .55); vTxt(c, pr.key + '  ' + pr.label, pr.sx, pr.sy, 15); }
   c.fillStyle = '#fff'; for (const f of V.flakes) { c.globalAlpha = V.out ? .75 : .25; c.beginPath(); c.arc(f.x, f.y, f.r, 0, 7); c.fill(); } c.globalAlpha = 1;
   const vg = c.createRadialGradient(400, 225, 240, 400, 225, 560); vg.addColorStop(0, 'rgba(20,16,40,0)'); vg.addColorStop(1, 'rgba(20,16,40,.42)'); c.fillStyle = vg; c.fillRect(0, 0, 800, 450);
   // place name and what he is carrying
