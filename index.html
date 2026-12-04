@@ -4007,13 +4007,18 @@ const VROOMS = {
       { k: 'look', x: 662, y: 354, label: 'Look', text: 'A big stone fireplace, and the kettle is singing on the hook.' }, { k: 'look', x: 250, y: 344, label: 'Look', text: 'Jars and jars of jam, honey and pickles, every one labelled.' },
       { k: 'look', x: 440, y: 342, label: 'Look', text: 'Copper pans hang in a row, polished until you can see your whiskers.' }, { k: 'exit', x: 62, y: 342, label: 'Out into the snow', to: 'square' }],
     items: [['cone', 430, 428], ['cone', 700, 426], ['stick', 90, 424], ['stick', 200, 354]] },
-  roomC: { door: 410, frames: [], name: "Holly Nook", wall: ['rmC', 360], flo: ['#94694A', '#4B3022'], rug: ['#6A2F7C', '#E8C98A'], fire: [180, 215], back: 'tree', at: [330, 835],
-    furn: [{ s: 'chairF', x: 300, y: 352, h: 145 }, { s: 'table', x: 570, y: 408, h: 108 }, { s: 'chair35', x: 150, y: 388, h: 118 }, { s: 'basket35', x: 712, y: 405, h: 72 }],
-    npc: { who: 'dame', stand: [350, 392], want: 'stick' },
-    hot: [{ k: 'chat', x: 300, y: 394, label: 'Chat', name: "Nettle's gran", wants: 'stick', need: 2, story: 'sticks', lines: ['Is that you, dear? My eyes are not what they were.', 'Nettle is always off to the baker. I never see the boy for a minute.'], hint: 'The stove is low. Two sticks would keep me going until morning.' },
-      { k: 'look', x: 530, y: 296, label: 'Look', text: 'A globe, worn smooth where somebody has traced a finger along the sea.' }, { k: 'look', x: 70, y: 300, label: 'Look', text: 'The ladder reaches to the highest shelf. Nobody has dared to climb it for years.' },
-      { k: 'look', x: 740, y: 298, label: 'Look', text: 'Through the arched window the lanterns are lit all over the village.' }, { k: 'exit', x: 410, y: 288, label: 'Out into the snow', to: 'tree' }],
-    items: [['cone', 450, 436], ['cone', 680, 330], ['stick', 120, 430], ['stick', 720, 425]] },
+  roomC: { full: 'rmC3', door: 410, frames: [], name: "Holly Nook", wall: ['rmC3', 360], flo: ['#94694A', '#4B3022'], rug: ['#6A2F7C', '#E8C98A'], fire: [663, 282], back: 'tree', at: [330, 835],
+    poly: [[70, 382], [250, 376], [640, 374], [700, 380], [730, 400], [690, 444], [130, 444], [80, 420]],
+    block: [[183, 358, 228, 382], [425, 350, 540, 377], [714, 362, 800, 400]],
+    start: [112, 402],
+    over: [],
+    furn: [],
+    npc: { who: 'dame', stand: [300, 398], want: 'stick' },
+    hot: [{ k: 'chat', x: 300, y: 398, label: 'Chat', name: "Nettle's gran", wants: 'stick', need: 2, story: 'sticks', lines: ['Is that you, dear? My eyes are not what they were.', 'Nettle is always off to the baker. I never see the boy for a minute.'], hint: 'The stove is low. Two sticks would keep me going until morning.' },
+      { k: 'look', x: 735, y: 398, label: 'Look', text: 'A globe, worn smooth where somebody has traced a finger along the sea.' }, { k: 'look', x: 205, y: 390, label: 'Look', text: 'The ladder reaches to the highest shelf. Nobody has dared to climb it for years.' },
+      { k: 'look', x: 450, y: 392, label: 'Look', text: 'Through the arched window the lanterns are lit all over the village.' }, { k: 'look', x: 630, y: 380, label: 'Look', text: 'The little stove ticks, and the kettle is just beginning to sing.' },
+      { k: 'exit', x: 62, y: 394, label: 'Out into the snow', to: 'tree' }],
+    items: [['cone', 430, 430], ['cone', 640, 422], ['stick', 150, 432], ['stick', 580, 436]] },
 };
 const VROOMW = [[30, 272], [770, 272], [795, 446], [5, 446]];
 const vFoot = f => { const w = f.h * VASP[f.s] * (f.s === 'table' ? .34 : .36); return [f.x - w, f.y - 15, f.x + w, f.y + 3]; };
@@ -4030,7 +4035,7 @@ function vPlaceInit(id) {
 function vLoad() {
   if (V.imgs) return; V.imgs = {};
   const ld = (k, f) => { const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; };
-  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); for (const b of ['cottage', 'rootdoor', 'trunk', 'treehouse', 'well', 'signpost']) ld('b_' + (b === 'treehouse' ? 'tree' : b === 'signpost' ? 'sign' : b), 'game-bld-' + b + '.png'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
+  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); ld('rmC3', 'game-room-library.jpg'); for (const b of ['cottage', 'rootdoor', 'trunk', 'treehouse', 'well', 'signpost']) ld('b_' + (b === 'treehouse' ? 'tree' : b === 'signpost' ? 'sign' : b), 'game-bld-' + b + '.png'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
   for (const f of ['stool', 'chair', 'basket', 'barrel', 'rug']) ld('f_' + f + '35', 'game-35-' + f + '.png');
   for (const f of ['elderF', 'elderS', 'elderB', 'dameF', 'dameS', 'dameB']) ld('c_' + f, 'game-ch-' + f + '.png');
   for (let i = 1; i <= 6; i++) ld('vil' + i, 'game-37-vil' + i + '.png');
