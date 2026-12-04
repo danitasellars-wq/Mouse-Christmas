@@ -4035,7 +4035,7 @@ function vPlaceInit(id) {
 function vLoad() {
   if (V.imgs) return; V.imgs = {};
   const ld = (k, f) => { const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; };
-  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); ld('rmC3', 'game-room-library.jpg'); for (const b of ['cottage', 'rootdoor', 'trunk', 'treehouse', 'well', 'signpost']) ld('b_' + (b === 'treehouse' ? 'tree' : b === 'signpost' ? 'sign' : b), 'game-bld-' + b + '.png'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
+  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); ld('rmC3', 'game-room-library.jpg'); ld('f_snow', 'game-ground-snow.jpg'); ld('f_pano', 'game-forest-pano.jpg'); for (const b of ['cottage', 'rootdoor', 'trunk', 'treehouse', 'well', 'signpost']) ld('b_' + (b === 'treehouse' ? 'tree' : b === 'signpost' ? 'sign' : b), 'game-bld-' + b + '.png'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
   for (const f of ['stool', 'chair', 'basket', 'barrel', 'rug']) ld('f_' + f + '35', 'game-35-' + f + '.png');
   for (const f of ['elderF', 'elderS', 'elderB', 'dameF', 'dameS', 'dameB']) ld('c_' + f, 'game-ch-' + f + '.png');
   for (let i = 1; i <= 6; i++) ld('vil' + i, 'game-37-vil' + i + '.png');
@@ -4456,7 +4456,7 @@ function vOverlay(c) {
 <script>
 // ── The village in 3D: a camera that stays close behind the mouse, turns when he turns, and goes up and down real steps ──
 // World units: the mouse is 1 tall. x is east, z is north (the steps up to the tree houses are at z 26 to 32). A heading of 0 faces north.
-const W3 = { F: 520, pitch: .21, camDist: 3.3, camH: 1.85, ready: false, cam: { x: 0, y: 2, z: -5, yaw: 0 }, circ: [], objs: [], faces: [], lamps: [] };
+const W3 = { F: 520, pitch: .21, tp: Math.tan(.21), camDist: 3.3, camH: 1.85, ready: false, cam: { x: 0, y: 2, z: -5, yaw: 0 }, circ: [], objs: [], faces: [], lamps: [] };
 const W3R = { sq: [-27, 27, -4, 26], st: [-3, 3, 26, 32], te: [-27, 27, 32, 58] };
 const w3In = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 const w3Walk = (x, z) => w3In(W3R.sq, x, z) || w3In(W3R.st, x, z) || w3In(W3R.te, x, z);
@@ -4478,12 +4478,12 @@ function w3LightC(x, z) { const i = ((x + 75) * 2) | 0, j = ((z + 45) * 2) | 0; 
 function w3Gy(x, z) { if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor(z - 26) + 1) * .4); return w3T(x, z); }
 const w3Ang = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const W3PATH = [[[0, -4], [-1, 6], [-4, 14], [-2, 22], [0, 32], [0, 40], [-14, 40]], [[-4, 14], [-17, 10]], [[-1, 6], [17, 8]], [[3, 8], [22, 14]], [[0, 40], [9, 46]]];
-const W3FOG = [43, 56, 104];
+const W3FOG = [132, 144, 192];
 function w3Rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
 function w3Build() {
   if (W3.ready) return; W3.ready = true;
-  for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['fence', 2], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) { try { sprMake(n, v); } catch (e) {} }
+  for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) { try { sprMake(n, v); } catch (e) {} }
   const R = w3Rng(7), ro = (a, b) => a + (b - a) * R(), O = W3.objs, ci = W3.circ;
   const bld = (img, x, z, h, y, r) => { O.push({ k: 'img', img, x, z, y: w3Gy(x, z), h }); if (r) ci.push([x, z + 1, r]); };
   bld('b_cottage', -17, 11, 5.4, 0, 2.7); bld('b_rootdoor', 17, 9, 5.8, 0, 2.9); bld('b_well', 0, 15, 3.5, 0, 1.5); bld('b_sign', 5, 2, 3.8, 0, .5);
@@ -4497,12 +4497,12 @@ function w3Build() {
   for (let i = 0; i < 70; i++) { const side = R(), x = side < .35 ? ro(-26, -22) : side < .7 ? ro(22, 26) : ro(-26, 26), z = side < .7 ? ro(-3, 26) : (R() < .5 ? ro(-4, -2) : ro(33, 57)); if (w3In(W3R.st, x, z)) continue; if (x > 20 && x < 26 && z > 12 && z < 19) continue; const n = R() < .5 ? 'holly' : R() < .5 ? 'hedge' : 'shrub'; O.push({ k: 'spr', n, v: (R() * 3) | 0, x, z, y: w3Gy(x, z), h: ro(1.5, 2.4), flip: R() < .5 }); ci.push([x, z, .7]); }
   for (let i = 0; i < 26; i++) { const x = ro(-24, 24), z = R() < .6 ? ro(0, 24) : ro(34, 56); if (w3In(W3R.st, x, z)) continue; const n = R() < .5 ? 'rock' : R() < .5 ? 'stump' : 'mush'; O.push({ k: 'spr', n, v: (R() * (n === 'rock' ? 3 : 2)) | 0, x, z, y: w3Gy(x, z), h: n === 'mush' ? .5 : n === 'stump' ? 1.1 : .9, flip: R() < .5 }); if (n !== 'mush') ci.push([x, z, .6]); }
   // the steps: each one is a block with a snowy top, a stone face and sides
-  const stone = [138, 118, 98], top = [226, 234, 250], F = W3.faces;
+  const stone = [152, 148, 166], top = [232, 238, 252], F = W3.faces;
   const box = (x0, x1, z0, z1, y0, y1) => {
     const q = (pts, col, n) => F.push({ pts, col, n, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: (z0 + z1) / 2 });
     q([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], top, [0, 1, 0]);
-    q([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], stone, [0, 0, -1]); q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [118, 100, 84], [0, 0, 1]);
-    q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [110, 94, 80], [-1, 0, 0]); q([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [110, 94, 80], [1, 0, 0]);
+    q([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], stone, [0, 0, -1]); q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [126, 124, 142], [0, 0, 1]);
+    q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [114, 112, 132], [-1, 0, 0]); q([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [114, 112, 132], [1, 0, 0]);
   };
   for (let i = 0; i < 6; i++) box(-3, 3, 26 + i, 27 + i, 0, (i + 1) * .4);
   // the fence along the south edge: real posts and rails, so it holds together from every side
@@ -4520,7 +4520,7 @@ function w3Build() {
     ci.push([x + .85, -3.6, .75]);
   }
   fbox(25.92, 26.08, w3Gy(26, -3.6), w3Gy(26, -3.6) + 1.05, -3.68, -3.52);
-  for (let x = -36; x < 36; x += 2) { if (x >= -3 && x < 3) continue; const q = pts => F.push({ pts, col: [132, 112, 94], n: [0, 0, -1], cx: x + 1, cy: 1.2, cz: 32 }); q([[x, 0, 32], [x + 2, 0, 32], [x + 2, 2.4, 32], [x, 2.4, 32]]); }
+  for (let x = -36; x < 36; x += 2) { if (x >= -3 && x < 3) continue; const q = pts => F.push({ pts, col: [146, 144, 162], n: [0, 0, -1], cx: x + 1, cy: 1.2, cz: 32 }); q([[x, 0, 32], [x + 2, 0, 32], [x + 2, 2.4, 32], [x, 2.4, 32]]); }
   // neighbours
   for (const [id, img, x, z] of [['maple', 'vil1', -7, 9], ['sorrel', 'vil3', 3, 17.5], ['fern', 'vil5', 9, 20], ['willow', 'vil6', 13, 11.5], ['pip', 'vil2', 11, 3.5], ['alder', 'vil2', 4, 45], ['mrsalder', 'vil4', 7, 46.5], ['nettle', 'vil5', -6, 38]]) O.push({ k: 'npc', id, img, x, z, y: w3Gy(x, z), h: id === 'pip' ? 1.05 : 1.45, ph: R() * 6 });
   // what each hot spot is called, where it is, and what it needs
@@ -4531,7 +4531,7 @@ function w3Build() {
   add(find(tr, h => h.to === 'roomC'), -14, 40.5); for (const [id, x, z] of [['alder', 4, 45], ['mrsalder', 7, 46.5], ['nettle', -6, 38]]) add(find(tr, h => h.id === id), x, z);
   W3.hot = H.map(h => { h.label = h.label; return h; });
   W3.items = [['cone', -11, 3], ['cone', 7, -1], ['cone', 19, 3], ['cone', 14, 21], ['cone', -20, 20], ['cone', -3, 41], ['cone', 15, 52], ['stick', -22, 8], ['stick', 8, 12], ['stick', -8, 22], ['stick', 20, 22], ['stick', 6, 36], ['stick', -18, 46], ['stick', 22, 54]].map((a, i) => ({ k: a[0], x: a[1], y: a[2], i }));
-  w3Ribs();
+  w3Ribs(); w3Bake();
   for (let i = 0; i < 60; i++) { const x = ro(-26, 26), z = R() < .7 ? ro(-3, 25) : ro(33, 57); if (w3In(W3R.st, x, z) || w3PathD(x, z) < 2) continue; if (W3FLAT.some(q => Math.hypot(x - q[0], z - q[1]) < q[2] * .8)) continue; O.push({ k: 'drift', x, z, y: w3Gy(x, z), r: ro(.8, 2.1) }); }
   for (let i = 0; i < 130; i++) { const x = ro(-26, 26), z = R() < .7 ? ro(-3, 25) : ro(33, 57); if (w3In(W3R.st, x, z) || w3PathD(x, z) < 1.4) continue; if (z > 24.5 && z < 33) continue; O.push({ k: 'spr', n: 'sprig', v: (R() * 2) | 0, x, z, y: w3Gy(x, z), h: ro(.35, .75), flip: R() < .5 }); }
 }
@@ -4540,7 +4540,7 @@ function w3Ribs() {   // the little paths: smoothed ribbons laid on the ground, 
   for (const P of W3PATH) {
     let pts = P.map(p => p.slice());
     for (let it = 0; it < 2; it++) { const n = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; n.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } n.push(pts[pts.length - 1]); pts = n; }
-    const acc = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 1.1)); for (let k = 0; k < n; k++) acc.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } acc.push(pts[pts.length - 1]);
+    const acc = []; (W3.paths || (W3.paths = [])).push(acc); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 1.1)); for (let k = 0; k < n; k++) acc.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } acc.push(pts[pts.length - 1]);
     for (let i = 0; i < acc.length - 1; i++) {
       const a = acc[i], b = acc[i + 1]; if ((a[1] > 25.2 && a[1] < 32.8) || (b[1] > 25.2 && b[1] < 32.8)) continue;
       const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, wv = 1 + .12 * Math.sin(i * .9 + a[0] * .5), mk = hw => [[a[0] + nx * hw, a[1] + nz * hw], [b[0] + nx * hw, b[1] + nz * hw], [b[0] - nx * hw, b[1] - nz * hw], [a[0] - nx * hw, a[1] - nz * hw]].map(q => [q[0], w3T(q[0], q[1]) + .025, q[1]]);
@@ -4593,18 +4593,18 @@ function w3Move(dt) {
   // the camera: close behind, swinging round after him
   const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
   const tx = m.x - Math.sin(C.yaw) * W3.camDist, tz = m.y - Math.cos(C.yaw) * W3.camDist, k = 1 - Math.exp(-dt * 8);
-  C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; C.y += (m.yy + W3.camH - C.y) * (1 - Math.exp(-dt * 5));
+  C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; const ty = Math.max(m.yy + W3.camH, Math.max(w3T(C.x, C.z), w3T(C.x + Math.sin(C.yaw) * 1.5, C.z + Math.cos(C.yaw) * 1.5)) + 1.2); C.y += (ty - C.y) * (1 - Math.exp(-dt * (ty > C.y ? 12 : 5)));
 }
 
 // camera space: returns [right, up, depth]
 function w3Cs(x, y, z) {
-  const C = W3.cam, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), sp = Math.sin(W3.pitch), cp = Math.cos(W3.pitch), dx = x - C.x, dy = y - C.y, dz = z - C.z, r = dx * cy - dz * sy, f = dx * sy + dz * cy;
-  return [r, dy * cp + f * sp, f * cp - dy * sp];
+  const C = W3.cam, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), dx = x - C.x, dz = z - C.z, f = dx * sy + dz * cy;
+  return [dx * cy - dz * sy, y - C.y + f * W3.tp, f];
 }
 function w3Scr(x, y, z) { const p = w3Cs(x, y, z), F = W3.F; return p[2] > .05 ? [400 + F * p[0] / p[2], 225 - F * p[1] / p[2], p[2]] : null; }
 function w3Ray(sx, sy) {   // where a tap lands on the ground (marched along the ray until it meets the snow)
-  const C = W3.cam, F = W3.F, xr = (sx - 400) / F, up = (225 - sy) / F, cp = Math.cos(W3.pitch), sp = Math.sin(W3.pitch), zf = cp + up * sp, dy = up * cp - sp;
-  if (dy >= -.01) return null; const cy = Math.cos(C.yaw), sy2 = Math.sin(C.yaw), dx = xr * cy + zf * sy2, dz = -xr * sy2 + zf * cy;
+  const C = W3.cam, F = W3.F, xr = (sx - 400) / F, dy = (225 - sy) / F - W3.tp;
+  if (dy >= -.01) return null; const cy = Math.cos(C.yaw), sy2 = Math.sin(C.yaw), dx = xr * cy + sy2, dz = -xr * sy2 + cy;
   const hit = t => C.y + dy * t - w3Gy(C.x + dx * t, C.z + dz * t);
   for (let t = .4; t < 110; t += .5) { if (hit(t) < 0) { let lo = t - .5, hi = t; for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (hit(mid) < 0) hi = mid; else lo = mid; } return [C.x + dx * hi, C.z + dz * hi]; } }
   return null;
@@ -4619,33 +4619,83 @@ function w3Quad(c, pts, fill, edge) {   // pts: world [x,y,z] x4; clipped agains
 function w3Light(x, z) { let w = 0; for (const l of W3.lamps) { const d = Math.hypot(x - l[0], z - l[1]); if (d < 9) { const t = 1 - d / 9; w += t * t * l[2]; } } return Math.min(1, w); }
 function w3PathD(x, z) { let best = 99; for (const P of W3PATH) for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)); if (d < best) best = d; } return best; }
 
-function w3Draw(c) {
-  const C = W3.cam, F = W3.F, hy = 225 - F * Math.tan(W3.pitch);
-  let g = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); c.fillStyle = g; c.fillRect(0, 0, 800, 450);
-  c.fillStyle = `rgb(${W3FOG})`; c.fillRect(0, Math.max(0, hy), 800, 450);
-  // the ground: fine snowy tiles near and ahead of the camera, coarser ones further out; each corner sits on the real hill, nearest drawn last
-  const tiles = [], cx0 = Math.floor(C.x / 2) * 2, cz0 = Math.floor(C.z / 2) * 2, fx = Math.round((C.x + Math.sin(C.yaw) * 9) / 2) * 2, fz = Math.round((C.z + Math.cos(C.yaw) * 9) / 2) * 2, FH = 12;
-  const addTile = (x0, z0, s) => { const mx = x0 + s / 2, mz = z0 + s / 2, p = w3Cs(mx, z0 >= 32 ? 2.4 : 0, mz); if (p[2] < -2 || p[2] > 64) return; const sx = 400 + F * p[0] / Math.max(p[2], .4); if (sx < -500 || sx > 1300) return; tiles.push([p[2], x0, z0, s]); };
-  for (let x0 = fx - FH; x0 < fx + FH; x0++) for (let z0 = fz - FH; z0 < fz + FH; z0++) addTile(x0, z0, 1);
-  for (let ix = -19; ix <= 19; ix++) for (let iz = -19; iz <= 19; iz++) { const x0 = cx0 + ix * 2, z0 = cz0 + iz * 2; if (x0 >= fx - FH && x0 + 2 <= fx + FH && z0 >= fz - FH && z0 + 2 <= fz + FH) continue; addTile(x0, z0, 2); }
-  if (W3.ribs) for (const r of W3.ribs) { const p = w3Cs(r.mx, r.my, r.mz); if (p[2] < -1 || p[2] > 60) continue; tiles.push([p[2] - 1.7, r]); }
-  tiles.sort((a, b) => b[0] - a[0]);
-  const e = .001;
-  for (const t of tiles) {
-    const d = t[0];
-    if (t.length === 2) { const r = t[1], lt = w3LightC(Math.round(r.mx * 2) / 2, Math.round(r.mz * 2) / 2), sh = .66 + .34 * Math.min(1, lt + .35), wl = lt * .5, d2 = d + 1.7;
-      const mix = (a, b) => [0, 1, 2].map(i => (a[i] * (1 - wl) + 255 * [1, .86, .66][i] * wl) * sh * b);
-      w3Quad(c, r.e, w3Fog(mix([206, 209, 228], 1), d2), true); w3Quad(c, r.c, w3Fog(mix([226, 212, 188], 1), d2), true); continue; }
-    const x0 = t[1], z0 = t[2], s = t[3], mx = x0 + s / 2, mz = z0 + s / 2, lt = w3LightC(mx, mz), n = (((x0 * 73856093) ^ (z0 * 19349663)) & 255) / 255 - .5;
-    const bz = z0 >= 32 ? 2.4 : 0, ha = bz + w3OffI(x0, z0), hb = bz + w3OffI(x0 + s, z0), hc = bz + w3OffI(x0 + s, z0 + s), hd = bz + w3OffI(x0, z0 + s);
-    const gx = ((hb + hc) - (ha + hd)) / (2 * s), gz = ((hd + hc) - (ha + hb)) / (2 * s), dn = (.45 * gx + .75 - .5 * gz) / Math.sqrt(gx * gx + 1 + gz * gz), kk = clamp(1 + .8 * (dn - .75), .82, 1.1);
-    const base = [212 + n * 4, 222 + n * 4, 247 + n * 3], warm = [255, 224, 168], w = lt * .62;
-    const col = [0, 1, 2].map(i => base[i] * (1 - w) + warm[i] * w), sh = (.66 + .34 * Math.min(1, lt + .35)) * kk;
-    w3Quad(c, [[x0, ha, z0], [x0 + s, hb, z0], [x0 + s, hc, z0 + s], [x0, hd, z0 + s]], w3Fog(col.map(v => v * sh), d), true);
-    if (s === 1 && d < 22) { let q = (x0 * 928371 + z0 * 523) & 1023; const rnd = () => { q = (q * 1103515245 + 12345) & 0x7fffffff; return (q >> 8) / 8388608; };
-      for (let i = 0; i < 3; i++) { const fxx = x0 + rnd(), fzz = z0 + rnd(), pp = w3Cs(fxx, (ha + hc) / 2 + .01, fzz); if (pp[2] < .6) continue; const rw = (.025 + rnd() * .05) * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = i ? 'rgba(255,255,255,.55)' : 'rgba(150,165,205,.22)'; c.beginPath(); c.ellipse(X, Y, rw, rw * .32, 0, 0, 7); c.fill(); } }
+const W3PRE = []; for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) W3PRE.push([n, v]);
+function w3Warm() { const j = W3PRE.shift(); if (!j) return; try { sprMake(j[0], j[1]); } catch (e) {} setTimeout(w3Warm, 90); }   // paint the village's sprites a little at a time while the home screen is showing
+window.addEventListener('load', () => setTimeout(w3Warm, 2500));
+const W3B = { x0: -72, z0: -30, n: .5, w: 288, h: 244 };
+function w3Bake() {   // the ground's heights, slope shading, lamp light and paths, worked out once on a fine grid
+  const B = W3B, N = B.w * B.h, G = new Float32Array(N * 4), pd = new Float32Array(N).fill(99), R = 2.2;
+  for (const P of W3.paths) for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1]; if ((a[1] > 25.2 && a[1] < 32.8) || (b[1] > 25.2 && b[1] < 32.8)) continue;
+    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+    const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R - B.x0) / B.n)), i1 = Math.min(B.w - 1, Math.ceil((Math.max(a[0], b[0]) + R - B.x0) / B.n)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R - B.z0) / B.n)), j1 = Math.min(B.h - 1, Math.ceil((Math.max(a[1], b[1]) + R - B.z0) / B.n));
+    for (let iz = j0; iz <= j1; iz++) for (let ix = i0; ix <= i1; ix++) { const x = B.x0 + ix * B.n, z = B.z0 + iz * B.n, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), k = iz * B.w + ix; if (d < pd[k]) pd[k] = d; }
   }
-  for (const f of V.prints || []) { const age = V.t - f.t; if (age > 24) continue; const g = w3Gy(f.x, f.z), pp = w3Cs(f.x + Math.cos(f.a) * f.s * .16, g + .03, f.z - Math.sin(f.a) * f.s * .16); if (pp[2] < .6 || pp[2] > 30) continue; const rw = .13 * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = `rgba(120,135,180,${.34 * (1 - age / 24)})`; c.beginPath(); c.ellipse(X, Y, rw, rw * .36, 0, 0, 7); c.fill(); }
+  for (let iz = 0; iz < B.h; iz++) for (let ix = 0; ix < B.w; ix++) G[(iz * B.w + ix) * 4] = w3T(B.x0 + ix * B.n, B.z0 + iz * B.n);
+  for (let iz = 0; iz < B.h; iz++) for (let ix = 0; ix < B.w; ix++) {
+    const k = iz * B.w + ix, x = B.x0 + ix * B.n, z = B.z0 + iz * B.n, xa = Math.max(0, ix - 1), xb = Math.min(B.w - 1, ix + 1), za = Math.max(0, iz - 1), zb = Math.min(B.h - 1, iz + 1);
+    const gx = (G[(iz * B.w + xb) * 4] - G[(iz * B.w + xa) * 4]) / ((xb - xa) * B.n || 1), gz = (G[(zb * B.w + ix) * 4] - G[(za * B.w + ix) * 4]) / ((zb - za) * B.n || 1);
+    const dn = (.45 * gx + .75 - .5 * gz) / Math.sqrt(gx * gx + 1 + gz * gz), kk = clamp(1 + 1.1 * (dn - .75), .76, 1.12), lt = w3Light(x, z);
+    G[k * 4 + 1] = (.66 + .34 * Math.min(1, lt + .35)) * kk; G[k * 4 + 2] = lt * .4;
+    G[k * 4 + 3] = 1 - w3Ss(.5, 1.25, pd[k] + .22 * Math.sin(x * 1.3 + z * .9) + .12 * Math.sin(x * 2.9 - z * 2.3));
+  }
+  W3.G = G;
+}
+function w3Tex() {   // the painted snow, in three sizes (the further away, the smaller, so it does not shimmer)
+  const im = V.imgs && V.imgs.f_snow, ok = !!(im && im.complete && im.width > 8);
+  if (W3.tex && W3.tex.ok === ok) return W3.tex;
+  const N = 256, b0 = new Uint8ClampedArray(N * N * 3);
+  if (ok) { const cv = document.createElement('canvas'); cv.width = cv.height = N; const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, N, N); const d = cx.getImageData(0, 0, N, N).data; for (let i = 0; i < N * N; i++) { b0[i * 3] = d[i * 4]; b0[i * 3 + 1] = d[i * 4 + 1]; b0[i * 3 + 2] = d[i * 4 + 2]; } }
+  else for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = 6.2832 / N, v = .5 * Math.sin((x * 2 + y) * a * 3) + .3 * Math.sin((x - y * 3) * a * 5 + 1) + .2 * Math.sin((x * 4 + y * 2) * a * 7 + 2), o = (y * N + x) * 3; b0[o] = 214 + v * 6; b0[o + 1] = 224 + v * 6; b0[o + 2] = 247 + v * 4; }
+  const down = (src, n) => { const m = n / 2, d = new Uint8ClampedArray(m * m * 3); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) for (let ch = 0; ch < 3; ch++) d[(y * m + x) * 3 + ch] = (src[((2 * y) * n + 2 * x) * 3 + ch] + src[((2 * y) * n + 2 * x + 1) * 3 + ch] + src[((2 * y + 1) * n + 2 * x) * 3 + ch] + src[((2 * y + 1) * n + 2 * x + 1) * 3 + ch]) / 4; return d; };
+  const b1 = down(down(b0, 256), 128), b2 = down(down(b1, 64), 32);
+  return W3.tex = { ok, m: [{ n: 256, d: b0 }, { n: 64, d: b1 }, { n: 16, d: b2 }] };
+}
+function w3Ground(c) {   // drawn column by column from near to far, like a landscape flight: every hill hides what is behind it, and there are no tiles
+  const G = W3.G; if (!G) return;
+  const B = W3B, C = W3.cam, F = W3.F, tp = W3.tp, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), T = w3Tex(), gw = B.w, CY = C.y, TS = 6, FR = W3FOG[0], FG = W3FOG[1], FB = W3FOG[2];
+  if (!W3.gc) { W3.gc = document.createElement('canvas'); W3.gc.width = 400; W3.gc.height = 225; W3.gx = W3.gc.getContext('2d'); W3.gi = W3.gx.createImageData(400, 225); W3.g32 = new Uint32Array(W3.gi.data.buffer); }
+  const px = W3.g32; px.fill(0);
+  for (let i = 0; i < 400; i++) {
+    const xr = (i * 2 + 1 - 400) / F, dxw = xr * cy + sy, dzw = -xr * sy + cy;
+    let topI = 225, f = 1.2, yp = 0, pr = 0, pg = 0, pb = 0, pa = 0, have = false;
+    while (f < 78 && topI > 0) {
+      const x = C.x + dxw * f, z = C.z + dzw * f;
+      let gx = (x - B.x0) / B.n, gz = (z - B.z0) / B.n; if (gx < 0) gx = 0; else if (gx > gw - 1.001) gx = gw - 1.001; if (gz < 0) gz = 0; else if (gz > B.h - 1.001) gz = B.h - 1.001;
+      const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, k = (iz * gw + ix) * 4, k2 = k + gw * 4, w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
+      const h = G[k] * w00 + G[k + 4] * w10 + G[k2] * w01 + G[k2 + 4] * w11, ys = (225 - F * ((h - CY) / f + tp)) * .5, yi = Math.ceil(ys);
+      if (yi < topI) {
+        const sh = G[k + 1] * w00 + G[k + 5] * w10 + G[k2 + 1] * w01 + G[k2 + 5] * w11, wm = G[k + 2] * w00 + G[k + 6] * w10 + G[k2 + 2] * w01 + G[k2 + 6] * w11, pth = G[k + 3] * w00 + G[k + 7] * w10 + G[k2 + 3] * w01 + G[k2 + 7] * w11;
+        const M = f < 9 ? T.m[0] : f < 28 ? T.m[1] : T.m[2], tn = M.n, u = x / TS, v = z / TS, o = (((v - Math.floor(v)) * tn | 0) * tn + ((u - Math.floor(u)) * tn | 0)) * 3, td = M.d;
+        let r = td[o] * (1 - pth * .01) * sh, g = td[o + 1] * (1 - pth * .05) * sh, b = td[o + 2] * (1 - pth * .13) * sh;
+        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; r += (255 - r) * wm; g += (224 - g) * wm; b += (168 - b) * wm;
+        const ff = f < 14 ? 0 : f > 60 ? 1 : (f - 14) / 46; r += (FR - r) * ff; g += (FG - g) * ff; b += (FB - b) * ff; const a = 255 - ff * 150;
+        if (!have) { have = true; pr = r; pg = g; pb = b; pa = a; yp = Math.max(ys + 1, 225); }
+        const y0 = yi < 0 ? 0 : yi, span = yp - ys || 1;
+        for (let y = y0; y < topI; y++) { const t = (y - ys) / span, q = t < 0 ? 0 : t > 1 ? 1 : t; px[y * 400 + i] = ((a + (pa - a) * q) << 24) | ((b + (pb - b) * q) << 16) | ((g + (pg - g) * q) << 8) | (r + (pr - r) * q); }
+        topI = y0; pr = r; pg = g; pb = b; pa = a; yp = ys;
+      }
+      f += Math.max(.08, f * f * .0018);
+    }
+  }
+  W3.gx.putImageData(W3.gi, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(W3.gc, 0, 0, 800, 450);
+}
+function w3Pano(c, hy) {   // a painted forest all round (one picture covers a full turn, mirrored so it never has a seam)
+  const im = V.imgs && V.imgs.f_pano; if (!im || !im.complete || !im.width) { c.fillStyle = `rgb(${W3FOG})`; c.fillRect(0, Math.max(0, hy), 800, 450); return; }
+  const C = W3.cam, F = W3.F, W = im.width, H = im.height, PH = .70, S = 16, sw = 800 / S, TURN = 2 * Math.PI, vis = 2 * Math.atan(400 / F), sl = vis / S, scale = 800 / (W * vis / TURN), top = hy - PH * H * scale;
+  for (let k = 0; k < S; k++) {
+    const a = C.yaw + Math.atan((k * sw + sw / 2 - 400) / F); let p = (a / TURN) % 2; if (p < 0) p += 2; const rev = p > 1, s0 = rev ? 2 - p : p, sx = (s0 - sl / TURN / 2) * W, sW = W * sl / TURN;
+    c.save(); c.beginPath(); c.rect(k * sw, 0, sw + .6, 450); c.clip();
+    if (rev) { c.translate(k * sw + sw / 2, 0); c.scale(-1, 1); c.drawImage(im, sx, 0, sW, H, -sw / 2 - .3, top, sw + .6, H * scale); }
+    else c.drawImage(im, sx, 0, sW, H, k * sw - .3, top, sw + .6, H * scale);
+    c.restore();
+  }
+}
+function w3Draw(c) {
+  const C = W3.cam, F = W3.F, hy = 225 - F * W3.tp;
+  let g = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); c.fillStyle = g; c.fillRect(0, 0, 800, 450);
+  w3Pano(c, hy); w3Ground(c);
+  for (const f of V.prints || []) { const age = V.t - f.t; if (age > 24) continue; const gy = w3Gy(f.x, f.z), pp = w3Cs(f.x + Math.cos(f.a) * f.s * .16, gy + .03, f.z - Math.sin(f.a) * f.s * .16); if (pp[2] < .6 || pp[2] > 30) continue; const rw = .13 * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = `rgba(120,135,180,${.34 * (1 - age / 24)})`; c.beginPath(); c.ellipse(X, Y, rw, rw * .36, 0, 0, 7); c.fill(); }
   // everything that stands up, far to near
   const L = [];
   const add = (zz, f) => L.push([zz, f]);
