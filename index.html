@@ -35,6 +35,7 @@ body{font:14px/1.5 var(--sans);color:var(--ink);background:#2B3868;min-height:10
 .home button{background:#FFF6DC;border:2px solid #E3C877;border-radius:18px;padding:16px 26px;font-family:var(--serif);font-size:22px;font-weight:700;color:#7A1D23;cursor:pointer;min-width:200px}
 .home button:hover{background:#fff;transform:translateY(-2px)}
 .home button span{display:block;font:400 12px var(--sans);color:var(--espresso-2);margin-top:2px}
+.home .sync{margin-top:20px}.home .syncbtn{min-width:0;padding:8px 16px;font:600 13px var(--sans);border-radius:999px;border-width:1px}#syncmsg{margin-top:6px;font-size:12px;color:#C9D0EE;min-height:16px}
 .home .foot{margin-top:26px;font-size:12px;color:#8E98C8}
 #toastbox{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;background:#FFF6DC;color:#7A1D23;border:2px solid #E3C877;border-radius:14px;padding:8px 16px;font-family:var(--serif);font-weight:700;display:none}
 /* Mouse run (December game, earned by archiving) */
@@ -57,6 +58,7 @@ body{font:14px/1.5 var(--sans);color:var(--ink);background:#2B3868;min-height:10
     <button data-act="run">Mouse run<span>Dash through the forest to the big oak</span></button>
     <button data-vil="1">The village<span>Wander, explore and help the neighbours</span></button>
   </div>
+  <div class="sync"><button id="syncbtn" class="syncbtn">Save my game across devices</button><div id="syncmsg"></div></div>
   <div class="foot">Typing &ldquo;elf&rdquo; or &ldquo;village&rdquo; anywhere also works</div>
 </div>
 <div id="modal"></div>
@@ -3233,9 +3235,9 @@ const WK = { ink: '#4A3426', cream: '#FFFCF2', gold: '#E3C877', berry: '#D8343B'
 let G = null;
 const gTickets = {
   get() { try { return Math.max(0, +localStorage.getItem('mouse_xmas_tickets') || 0); } catch (e) { return 0; } },
-  set(v) { try { localStorage.setItem('mouse_xmas_tickets', String(Math.max(0, v))); } catch (e) {} gameBtn(); }
+  set(v) { try { localStorage.setItem('mouse_xmas_tickets', String(Math.max(0, v))); } catch (e) {} gameBtn(); syncTouch(); }
 };
-const gBest = { get() { try { return +localStorage.getItem('mouse_xmas_best') || 0; } catch (e) { return 0; } }, set(v) { try { localStorage.setItem('mouse_xmas_best', String(v)); } catch (e) {} } };
+const gBest = { get() { try { return +localStorage.getItem('mouse_xmas_best') || 0; } catch (e) { return 0; } }, set(v) { try { localStorage.setItem('mouse_xmas_best', String(v)); } catch (e) {} syncTouch(); } };
 const gs = z => GD / (GD + z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, u) => a + (b - a) * u, smooth = t => t * t * (3 - 2 * t);
 
 // ── the land: rolling hills along the path, a winding path, and banks rising at both sides ──
@@ -3936,7 +3938,7 @@ function gameDraw() {
 const VK = 800 / 1672;   // the paintings are 1672 wide; everything below is written in painting pixels and scaled to the 800 wide canvas
 const vP = a => a.map(p => [p[0] * VK, p[1] * VK]);
 let V = null;
-const vSave = { get() { try { return JSON.parse(localStorage.getItem('mouse_xmas_village') || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem('mouse_xmas_village', JSON.stringify(o)); } catch (e) {} } };
+const vSave = { get() { try { return JSON.parse(localStorage.getItem('mouse_xmas_village') || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem('mouse_xmas_village', JSON.stringify(o)); } catch (e) {} syncTouch(); } };
 function vIn(poly, x, y) { let r = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; }
 
 // ── the places ──
@@ -4388,6 +4390,73 @@ function vDraw() {
   if (V.debug) { c.strokeStyle = '#0f0'; c.lineWidth = 2; c.beginPath(); V.poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.stroke(); for (const h of V.hotc) { c.fillStyle = '#f0f'; c.fillRect(h.cx - 3, h.cy - 3, 6, 6); } for (const it of V.items) { c.fillStyle = '#ff0'; c.fillRect(it.x - 2, it.y - 2, 4, 4); } }
 }
 
+</script>
+<script>
+// ── Save across devices: Google Drive (hidden app folder), same sign-in as Maison and Daybook. Redirect flow, no popups. ──
+const MXS = { cid: '643043876163-9evtski9p2oqs4s1pg0nn4g1tnqdeiv8.apps.googleusercontent.com', scope: 'https://www.googleapis.com/auth/drive.appdata',
+  keys: ['mouse_xmas_tickets', 'mouse_xmas_best', 'mouse_xmas_village'], file: 'mouse_christmas.json', fid: null, timer: 0, busy: false };
+const mxsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const mxsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function mxsMsg(t) { const m = document.getElementById('syncmsg'); if (m) m.textContent = t || ''; }
+function mxsToken() { try { const t = JSON.parse(mxsGet('mxs_tok') || 'null'); if (t && t.exp > Date.now()) return t.tok; } catch (e) {} return null; }
+(function () {   // pick up the token Google sent back in the address
+  if (!location.hash) return; const h = new URLSearchParams(location.hash.slice(1)); if (h.get('state') !== 'mxs') return;
+  if (h.get('access_token')) { mxsSet('mxs_tok', JSON.stringify({ tok: h.get('access_token'), exp: Date.now() + (parseInt(h.get('expires_in') || '3600', 10) - 60) * 1000 })); mxsSet('mxs_on', '1'); sessionStorage.removeItem('mxs_tried'); }
+  else sessionStorage.setItem('mxs_err', h.get('error') || 'error');
+  history.replaceState(null, '', location.pathname + location.search);
+})();
+function mxsAuth(interactive) {
+  const p = new URLSearchParams({ client_id: MXS.cid, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: MXS.scope, state: 'mxs', include_granted_scopes: 'true' });
+  if (!interactive) p.set('prompt', 'none'); location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
+}
+async function mxsFetch(url, o) {
+  const r = await fetch(url, o);
+  if (r.status === 401) { localStorage.removeItem('mxs_tok'); throw new Error('expired'); }
+  if (!r.ok) throw new Error('Drive error ' + r.status);
+  return r;
+}
+function mxsPack() { const keys = {}; for (const k of MXS.keys) { const v = mxsGet(k); if (v !== null) keys[k] = v; } return keys; }
+async function mxsPush() {
+  const tok = mxsToken(); if (!tok) return; const at = +mxsGet('mxs_lw') || Date.now(), body = JSON.stringify({ keys: mxsPack(), at });
+  if (MXS.fid) await mxsFetch('https://www.googleapis.com/upload/drive/v3/files/' + MXS.fid + '?uploadType=media', { method: 'PATCH', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body });
+  else {
+    const f = new FormData(); f.append('metadata', new Blob([JSON.stringify({ name: MXS.file, parents: ['appDataFolder'] })], { type: 'application/json' })); f.append('file', new Blob([body], { type: 'application/json' }));
+    const c = await (await mxsFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: f })).json(); MXS.fid = c.id;
+  }
+  mxsSet('mxs_lw', String(at));
+}
+async function mxsSync(manual) {
+  const tok = mxsToken(); if (!tok || MXS.busy) return; MXS.busy = true;
+  try {
+    const auth = { headers: { Authorization: 'Bearer ' + tok } };
+    const l = await (await mxsFetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D%27' + MXS.file + '%27&fields=files(id)', auth)).json();
+    const f = (l.files || [])[0]; let pulled = false;
+    if (f) {
+      MXS.fid = f.id; const d = await (await mxsFetch('https://www.googleapis.com/drive/v3/files/' + f.id + '?alt=media', auth)).json(), lw = +mxsGet('mxs_lw') || 0;
+      if (d && d.keys && (d.at || 0) > lw) {
+        // a newer copy from another device: take it, but never lose a best score already earned here
+        const k = d.keys, keepB = Math.max(+k.mouse_xmas_best || 0, +mxsGet('mouse_xmas_best') || 0);
+        if (k.mouse_xmas_village != null) mxsSet('mouse_xmas_village', k.mouse_xmas_village);
+        mxsSet('mouse_xmas_tickets', String(Math.max(+k.mouse_xmas_tickets || 0, 0))); mxsSet('mouse_xmas_best', String(keepB)); mxsSet('mxs_lw', String(d.at)); pulled = true;
+      }
+    }
+    if (!pulled) await mxsPush();
+    mxsMsg('Saved to your Google account' + (pulled ? ' (loaded from another device)' : '')); sessionStorage.removeItem('mxs_err');
+    if (pulled && !manual && !sessionStorage.getItem('mxs_reloaded')) { sessionStorage.setItem('mxs_reloaded', '1'); location.reload(); }
+  } catch (e) { mxsMsg(e.message === 'expired' ? 'Google sign-in ran out. Tap the button to reconnect.' : 'Could not save: ' + e.message); }
+  MXS.busy = false;
+}
+function syncTouch() {   // called whenever progress is saved
+  mxsSet('mxs_lw', String(Date.now())); if (!mxsToken()) return;
+  clearTimeout(MXS.timer); MXS.timer = setTimeout(() => { mxsPush().then(() => mxsMsg('Saved to your Google account')).catch(() => {}); }, 2500);
+}
+document.getElementById('syncbtn').addEventListener('click', () => { if (mxsToken()) mxsSync(true); else mxsAuth(true); });
+(function () {
+  const b = document.getElementById('syncbtn');
+  if (mxsToken()) { b.textContent = 'Save now'; mxsSync(false); }
+  else if (mxsGet('mxs_on') && !sessionStorage.getItem('mxs_tried')) { sessionStorage.setItem('mxs_tried', '1'); mxsAuth(false); }
+  else if (mxsGet('mxs_on')) { b.textContent = 'Reconnect saving'; mxsMsg('Tap to reconnect to your Google account'); }
+})();
 </script>
 </body>
 </html>
