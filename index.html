@@ -3974,13 +3974,16 @@ const VPLACES = {
 // ── rooms v2: painted wall, a perspective floor, cut-out furniture, a mouse who is the right size, and neighbours who move ──
 const VASP = { chairF: .93, chairS: .88, table: 1.23, fireL: 1.46, stool35: .93, chair35: .82, basket35: .88, barrel35: .64 };
 const VROOMS = {
-  roomA: { door: 58, frames: [['frB', 372, 160, 88], ['frD', 745, 120, 70]], name: 'Bramble Cottage', wall: ['rmB2', 300], flo: ['#8F6440', '#4A301E'], rug: ['#9B3B35', '#E8C98A'], fire: [575, 232], back: 'square', at: [270, 735],
-    furn: [{ s: 'fireL', x: 575, y: 288, h: 215, wall: 1 }, { s: 'chairS', x: 190, y: 384, h: 150 }, { s: 'table', x: 372, y: 400, h: 108 }, { s: 'chairS', x: 565, y: 396, h: 150, flip: 1 }, { s: 'barrel35', x: 738, y: 410, h: 105 }, { s: 'basket35', x: 58, y: 398, h: 70 }],
-    npc: { who: 'dame', stand: [236, 412], want: 'cone' },
-    hot: [{ k: 'chat', x: 190, y: 432, label: 'Chat', name: 'Mrs Bramble', wants: 'cone', need: 2, story: 'cones', lines: ['Come in, come in! Wipe your paws on the mat.', 'I have been knitting scarves for the whole village. Red is the favourite.'], hint: 'I could do with two pine cones for the mantel. Have you any to spare?' },
-      { k: 'look', x: 575, y: 308, label: 'Look', text: 'The fire crackles. Your paws feel warm again.' }, { k: 'look', x: 140, y: 292, label: 'Look', text: 'The window is full of falling snow, and every flake glows gold.' },
-      { k: 'exit', x: 58, y: 288, label: 'Out into the snow', to: 'square' }],
-    items: [['cone', 95, 420], ['stick', 300, 438], ['stick', 700, 425], ['cone', 690, 310]] },
+  roomA: { full: 'rmA', door: 52, frames: [], name: 'Bramble Cottage', wall: ['rmA', 450], flo: ['#8F6440', '#4A301E'], rug: ['#9B3B35', '#E8C98A'], fire: [593, 262], back: 'square', at: [270, 735],
+    poly: [[22, 332], [190, 314], [330, 314], [450, 338], [735, 338], [792, 442], [8, 442]],
+    block: [[118, 356, 292, 420], [312, 372, 456, 418], [538, 362, 702, 420], [732, 338, 800, 374], [0, 340, 78, 384]],
+    start: [96, 362],
+    furn: [],
+    npc: { who: 'dame', stand: [250, 436], want: 'cone' },
+    hot: [{ k: 'chat', x: 250, y: 436, label: 'Chat', name: 'Mrs Bramble', wants: 'cone', need: 2, story: 'cones', lines: ['Come in, come in! Wipe your paws on the mat.', 'I have been knitting scarves for the whole village. Red is the favourite.'], hint: 'I could do with two pine cones for the mantel. Have you any to spare?' },
+      { k: 'look', x: 596, y: 340, label: 'Look', text: 'The fire crackles. Your paws feel warm again.' }, { k: 'look', x: 246, y: 322, label: 'Look', text: 'The window is full of falling snow, and every flake glows gold.' },
+      { k: 'exit', x: 62, y: 336, label: 'Out into the snow', to: 'square' }],
+    items: [['cone', 95, 430], ['stick', 300, 438], ['stick', 700, 428], ['cone', 610, 436]] },
   roomB: { door: 58, frames: [['frA', 585, 140, 70]], name: 'Wreath House', wall: ['rmB', 350], flo: ['#8B6A44', '#47311F'], rug: ['#3C6B49', '#E8C98A'], fire: [425, 232], back: 'square', at: [1470, 775],
     furn: [{ s: 'table', x: 330, y: 414, h: 108 }, { s: 'chairF', x: 610, y: 350, h: 140 }, { s: 'barrel35', x: 750, y: 404, h: 105 }, { s: 'stool35', x: 525, y: 432, h: 62 }],
     npc: { who: 'elder', stand: [570, 392], want: 'stick' },
@@ -4011,7 +4014,7 @@ function vPlaceInit(id) {
 function vLoad() {
   if (V.imgs) return; V.imgs = {};
   const ld = (k, f) => { const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; };
-  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
+  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
   for (const f of ['stool', 'chair', 'basket', 'barrel', 'rug']) ld('f_' + f + '35', 'game-35-' + f + '.png');
   for (const f of ['elderF', 'elderS', 'elderB', 'dameF', 'dameS', 'dameB']) ld('c_' + f, 'game-ch-' + f + '.png');
   for (let i = 1; i <= 6; i++) ld('vil' + i, 'game-37-vil' + i + '.png');
@@ -4054,14 +4057,14 @@ function vEnter(id, at, first) {
   V.place = id; V.out = out; V.pl = P; V.target = null; V.act = null;
   if (out) { V.poly = P.polyc; V.hotc = P.hot.map(h => Object.assign(h, { cx: h.x * VK, cy: h.y * VK, lx: h.x * VK, ly: h.y * VK - 40 })); V.items = P.itc; }
   else {
-    V.poly = VROOMW; V.hotc = P.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y - 40 }));
+    V.poly = P.poly || VROOMW; V.hotc = P.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y - 40 }));
     if (!P.itc) P.itc = P.items.map((a, i) => ({ k: a[0], x: a[1], y: a[2], i })); V.items = P.itc;
-    P.rects = P.furn.filter(f => !f.wall).map(vFoot);
+    P.rects = P.block || P.furn.filter(f => !f.wall).map(vFoot);
     const nn = P.npc; V.npc = { x: nn.stand[0], y: nn.stand[1], dir: 1, ph: 0, q: [], hop: 0, mx: 0, my: 1 };
   }
   const sp = at ? (out ? [at[0] * VK, at[1] * VK] : at) : (out ? P.spawnc : [400, 410]);
   V.m.x = sp[0]; V.m.y = sp[1]; V.m.up = false; vWalkersInit(); V.cam = null;
-  if (!out) { V.m.x = 400; V.m.y = 425; } else V.npc = null;
+  if (!out) { V.m.x = P.start ? P.start[0] : 400; V.m.y = P.start ? P.start[1] : 425; } else V.npc = null;
   // things picked up before come back after a minute or so
   const now = V.t; for (const it of V.items) { const g = V.got[id + it.i]; it.got = g != null && now - g < 70; }
 }
@@ -4175,14 +4178,14 @@ function vMove(dt) {
   }
   const len = Math.hypot(ix, iy); let moved = false;
   if (len > 0) {
-    ix /= len; iy /= len; const sp = (V.out ? 70 + 0.55 * vSc(m.y, true) : 70 + 1.1 * vSc(m.y, false)) * 1.0, nx = m.x + ix * sp * dt, ny = m.y + iy * sp * dt;
+    ix /= len; iy /= len; m.acc = Math.min(1, (m.acc || .3) + dt * 3.2); const sp = (V.out ? 70 + 0.55 * vSc(m.y, true) : 70 + 1.1 * vSc(m.y, false)) * (.45 + .55 * m.acc), nx = m.x + ix * sp * dt, ny = m.y + iy * sp * dt;
     if (vIn(V.poly, nx, ny) && !vRect(nx, ny)) { m.x = nx; m.y = ny; moved = true; }
     else if (ix && vIn(V.poly, nx, m.y) && !vRect(nx, m.y)) { m.x = nx; moved = true; }
     else if (iy && vIn(V.poly, m.x, ny) && !vRect(m.x, ny)) { m.y = ny; moved = true; }
     else if (V.target) { V.target = null; V.path = null; arrived = !!V.act; }
     if (moved) { if (Math.abs(ix) > .25) m.dir = ix > 0 ? 1 : -1; m.up = Math.abs(iy) > Math.abs(ix) && iy < 0; m.ph += dt * 13; }
   }
-  m.mv = moved;
+  m.mv = moved; if (!moved) m.acc = .3; m.lx = (m.lx || 0) + ((moved ? ix : 0) - (m.lx || 0)) * Math.min(1, dt * 2.5); m.ly = (m.ly || 0) + ((moved ? iy : 0) - (m.ly || 0)) * Math.min(1, dt * 2.5);
   if (arrived) V.act = null;
 }
 function vRect(x, y) { const P = V.pl; if (V.out || !P.rects) return false; for (const r of P.rects) if (x > r[0] && x < r[2] && y > r[1] && y < r[3]) return true; return false; }
@@ -4265,6 +4268,12 @@ function vFloor(R) {
 }
 function vRoom(c) {
   const R = V.pl, t = V.t, wim = V.imgs && V.imgs[R.wall[0]]; if (!wim) { c.fillStyle = '#2A1A10'; c.fillRect(0, 0, 800, 450); return; }
+  if (R.full) {
+    c.drawImage(wim, 0, 0, 800, 450);
+    const fl = 1 + Math.sin(t * 11) * .08 + Math.sin(t * 17.3) * .06, f0 = R.fire;
+    c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f0[0], f0[1], 8, f0[0], f0[1], 230); g.addColorStop(0, 'rgba(255,170,70,' + (.16 * fl) + ')'); g.addColorStop(1, 'rgba(255,170,70,0)'); c.fillStyle = g; c.fillRect(0, 0, 800, 450); c.restore();
+    return;
+  }
   if (!R.fl) R.fl = vFloor(R);
   c.drawImage(wim, 0, 0, wim.width, wim.height * R.wall[1] / 450, 0, 0, 800, 276);
   let g = c.createLinearGradient(0, 200, 0, 276); g.addColorStop(0, 'rgba(20,10,4,0)'); g.addColorStop(1, 'rgba(20,10,4,.4)'); c.fillStyle = g; c.fillRect(0, 200, 800, 76);
@@ -4355,9 +4364,9 @@ function vTunnel(c, d) {
 }
 // A chase camera, like the Mouse run: it stays close behind the mouse, zoomed in, and follows him round the scene.
 const VCAM_AY = 330;
-function vCamZ() { return V.out ? 2.0 : 1.5; }
+function vCamZ() { const d = clamp((V.m.y - (V.out ? 250 : 300)) / 190, 0, 1); return V.out ? 2.3 - .6 * d : 1.7 - .3 * d; }
 function vCamStep(dt) {
-  const z = vCamZ(), m = V.m, tx = clamp(m.x, 400 / z, 800 - 400 / z), ty = clamp(m.y, VCAM_AY / z, 450 - (450 - VCAM_AY) / z);
+  const z = vCamZ(), m = V.m, bob = m.mv ? Math.sin(m.ph * 2) * 1.2 : 0, tx = clamp(m.x + (m.lx || 0) * 46 / z * 1.6, 400 / z, 800 - 400 / z), ty = clamp(m.y + (m.ly || 0) * 22 / z + bob / z, VCAM_AY / z, 450 - (450 - VCAM_AY) / z);
   if (!V.cam || V.cam.snap) { V.cam = { x: tx, y: ty, z }; return; }
   const k = 1 - Math.exp(-dt * 5.5); V.cam.x += (tx - V.cam.x) * k; V.cam.y += (ty - V.cam.y) * k; V.cam.z += (z - V.cam.z) * k;
 }
