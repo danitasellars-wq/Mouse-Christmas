@@ -4387,7 +4387,7 @@ function vTunnel(c, d) {
 }
 // A chase camera, like the Mouse run: it stays close behind the mouse, zoomed in, and follows him round the scene.
 const VCAM_AY = 330;
-function vCamZ() { const d = clamp((V.m.y - (V.out ? 250 : 300)) / 190, 0, 1); return V.out ? 1 : 1.7 - .3 * d; }
+function vCamZ() { const d = clamp((V.m.y - (V.out ? 250 : 300)) / 190, 0, 1); return V.out ? 2.2 - .5 * d : 1.7 - .3 * d; }
 function vCamStep(dt) {
   const z = vCamZ(), m = V.m, bob = m.mv ? Math.sin(m.ph * 2) * 1.2 : 0, tx = clamp(m.x + (m.lx || 0) * 46 / z * 1.6, 400 / z, 800 - 400 / z), ty = clamp(m.y + (m.ly || 0) * 22 / z + bob / z, VCAM_AY / z, 450 - (450 - VCAM_AY) / z);
   if (!V.cam || V.cam.snap) { V.cam = { x: tx, y: ty, z }; return; }
