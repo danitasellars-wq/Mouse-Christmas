@@ -3978,6 +3978,12 @@ const VROOMS = {
     poly: [[22, 332], [190, 314], [330, 314], [450, 338], [735, 338], [792, 442], [8, 442]],
     block: [[118, 356, 292, 420], [312, 372, 456, 418], [538, 362, 702, 420], [732, 338, 800, 374], [0, 340, 78, 384]],
     start: [96, 362],
+    over: [
+      { y: 420, p: [[225, 530], [380, 505], [470, 560], [560, 610], [615, 740], [600, 820], [520, 850], [470, 880], [380, 880], [300, 860], [270, 780], [225, 700]] },
+      { y: 418, p: [[650, 700], [740, 640], [770, 612], [900, 618], [960, 700], [965, 770], [930, 860], [700, 872], [660, 790]] },
+      { y: 420, p: [[1115, 740], [1160, 690], [1330, 540], [1440, 545], [1475, 640], [1465, 780], [1400, 860], [1250, 885], [1130, 860], [1115, 800]] },
+      { y: 374, p: [[1535, 580], [1672, 560], [1672, 775], [1540, 770]] },
+      { y: 384, p: [[0, 660], [155, 675], [160, 790], [0, 795]] }],
     furn: [],
     npc: { who: 'dame', stand: [250, 436], want: 'cone' },
     hot: [{ k: 'chat', x: 250, y: 436, label: 'Chat', name: 'Mrs Bramble', wants: 'cone', need: 2, story: 'cones', lines: ['Come in, come in! Wipe your paws on the mat.', 'I have been knitting scarves for the whole village. Red is the favourite.'], hint: 'I could do with two pine cones for the mantel. Have you any to spare?' },
@@ -4266,13 +4272,20 @@ function vFloor(R) {
   g = c.createLinearGradient(0, y0, 0, y0 + 40); g.addColorStop(0, 'rgba(15,8,4,.5)'); g.addColorStop(1, 'rgba(15,8,4,0)'); c.fillStyle = g; c.fillRect(0, y0, 800, 40);
   SP.grain(c, 800, 450, rnd, 2600, .12); return cv;
 }
+function vGlow(c) {
+  const R = V.pl, t = V.t, fl = 1 + Math.sin(t * 11) * .08 + Math.sin(t * 17.3) * .06, f0 = R.fire;
+  c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f0[0], f0[1], 8, f0[0], f0[1], 230); g.addColorStop(0, 'rgba(255,170,70,' + (.16 * fl) + ')'); g.addColorStop(1, 'rgba(255,170,70,0)'); c.fillStyle = g; c.fillRect(0, 0, 800, 450); c.restore();
+}
+// A piece of the painting drawn again in front of the mouse (furniture he can walk behind): the picture is cut out with a rough outline, so it matches exactly.
+function vOver(c, o) {
+  const im = V.imgs && V.imgs[V.pl.wall[0]]; if (!im) return; const k = 800 / 1672;
+  c.save(); c.beginPath(); o.p.forEach((q, i) => i ? c.lineTo(q[0] * k, q[1] * k) : c.moveTo(q[0] * k, q[1] * k)); c.closePath(); c.clip(); c.drawImage(im, 0, 0, 800, 450); vGlow(c); c.restore();
+}
 function vRoom(c) {
   const R = V.pl, t = V.t, wim = V.imgs && V.imgs[R.wall[0]]; if (!wim) { c.fillStyle = '#2A1A10'; c.fillRect(0, 0, 800, 450); return; }
   if (R.full) {
     c.drawImage(wim, 0, 0, 800, 450);
-    const fl = 1 + Math.sin(t * 11) * .08 + Math.sin(t * 17.3) * .06, f0 = R.fire;
-    c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f0[0], f0[1], 8, f0[0], f0[1], 230); g.addColorStop(0, 'rgba(255,170,70,' + (.16 * fl) + ')'); g.addColorStop(1, 'rgba(255,170,70,0)'); c.fillStyle = g; c.fillRect(0, 0, 800, 450); c.restore();
-    return;
+    vGlow(c); return;
   }
   if (!R.fl) R.fl = vFloor(R);
   c.drawImage(wim, 0, 0, wim.width, wim.height * R.wall[1] / 450, 0, 0, 800, 276);
@@ -4380,7 +4393,7 @@ function vDraw() {
   c.save(); c.translate(400, VCAM_AY); c.scale(C.z, C.z); c.translate(-C.x, -C.y);
   if (V.out) { const im = V.imgs && V.imgs[P.img]; if (im) c.drawImage(im, 0, 0, 800, 450); } else vRoom(c);
   // things and the mouse, back to front
-  const list = []; for (const it of V.items) if (!it.got) list.push({ y: it.y, f: () => vItem(c, it) }); list.push({ y: V.m.y, f: () => vMouse(c) }); if (V.out && P.deco) for (const d of P.deco) list.push({ y: d.y * VK, f: () => (d.k === 'post' ? vPost(c, d) : vTunnel(c, d)) }); if (V.walkers) for (const w of V.walkers) list.push({ y: w.y, f: () => vWalkerDraw(c, w) }); if (!V.out && V.npc) list.push({ y: V.npc.y, f: () => vNpcDraw(c) }); if (!V.out) for (const fu of V.pl.furn) if (!fu.wall) list.push({ y: fu.y, f: () => vFurn(c, fu) });
+  const list = []; for (const it of V.items) if (!it.got) list.push({ y: it.y, f: () => vItem(c, it) }); list.push({ y: V.m.y, f: () => vMouse(c) }); if (V.out && P.deco) for (const d of P.deco) list.push({ y: d.y * VK, f: () => (d.k === 'post' ? vPost(c, d) : vTunnel(c, d)) }); if (V.walkers) for (const w of V.walkers) list.push({ y: w.y, f: () => vWalkerDraw(c, w) }); if (!V.out && V.npc) list.push({ y: V.npc.y, f: () => vNpcDraw(c) }); if (!V.out) for (const fu of V.pl.furn) if (!fu.wall) list.push({ y: fu.y, f: () => vFurn(c, fu) }); if (!V.out && V.pl.over) for (const o of V.pl.over) list.push({ y: o.y, f: () => vOver(c, o) });
   list.sort((a, b) => a.y - b.y); for (const o of list) o.f();
   // neighbours who are waiting for something you are carrying
   for (const h of V.hotc) if (h.k === 'npc' && h.wants && V[h.wants] >= h.need && !V.say) { const bob = Math.sin(V.t * 4) * 3; vTxt(c, '!', h.cx, h.cy - 62 + bob, 22, '#FFE08A'); }
