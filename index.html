@@ -4496,7 +4496,6 @@ function w3Build() {
   for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 63) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: w3T(x, z), h: ro(13, 20), flip: R() < .5 }); }
   for (let i = 0; i < 70; i++) { const side = R(), x = side < .35 ? ro(-26, -22) : side < .7 ? ro(22, 26) : ro(-26, 26), z = side < .7 ? ro(-3, 26) : (R() < .5 ? ro(-4, -2) : ro(33, 57)); if (w3In(W3R.st, x, z)) continue; if (x > 20 && x < 26 && z > 12 && z < 19) continue; const n = R() < .5 ? 'holly' : R() < .5 ? 'hedge' : 'shrub'; O.push({ k: 'spr', n, v: (R() * 3) | 0, x, z, y: w3Gy(x, z), h: ro(1.5, 2.4), flip: R() < .5 }); ci.push([x, z, .7]); }
   for (let i = 0; i < 26; i++) { const x = ro(-24, 24), z = R() < .6 ? ro(0, 24) : ro(34, 56); if (w3In(W3R.st, x, z)) continue; const n = R() < .5 ? 'rock' : R() < .5 ? 'stump' : 'mush'; O.push({ k: 'spr', n, v: (R() * (n === 'rock' ? 3 : 2)) | 0, x, z, y: w3Gy(x, z), h: n === 'mush' ? .5 : n === 'stump' ? 1.1 : .9, flip: R() < .5 }); if (n !== 'mush') ci.push([x, z, .6]); }
-  for (let x = -25; x <= 25; x += 3.4) O.push({ k: 'spr', n: 'fence', v: (x * 7 | 0) & 1, x, z: -3.6, y: w3Gy(x, -3.6), h: 1.5, flip: R() < .5 });
   // the steps: each one is a block with a snowy top, a stone face and sides
   const stone = [138, 118, 98], top = [226, 234, 250], F = W3.faces;
   const box = (x0, x1, z0, z1, y0, y1) => {
@@ -4506,6 +4505,21 @@ function w3Build() {
     q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [110, 94, 80], [-1, 0, 0]); q([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [110, 94, 80], [1, 0, 0]);
   };
   for (let i = 0; i < 6; i++) box(-3, 3, 26 + i, 27 + i, 0, (i + 1) * .4);
+  // the fence along the south edge: real posts and rails, so it holds together from every side
+  const wood = [118, 90, 64], woodD = [92, 70, 50], snow = [238, 243, 255];
+  const fbox = (x0, x1, y0, y1, z0, z1) => {
+    const q = (pts, col, n) => F.push({ pts, col, n, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: (z0 + z1) / 2 });
+    q([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], snow, [0, 1, 0]);
+    q([[x0, y0, z0], [x1, y0, z0], [x1, y1 - .03, z0], [x0, y1 - .03, z0]], wood, [0, 0, -1]); q([[x0, y0, z1], [x1, y0, z1], [x1, y1 - .03, z1], [x0, y1 - .03, z1]], woodD, [0, 0, 1]);
+    q([[x0, y0, z0], [x0, y0, z1], [x0, y1 - .03, z1], [x0, y1 - .03, z0]], woodD, [-1, 0, 0]); q([[x1, y0, z0], [x1, y0, z1], [x1, y1 - .03, z1], [x1, y1 - .03, z0]], woodD, [1, 0, 0]);
+  };
+  for (let x = -26; x < 26; x += 1.7) {
+    const x1 = Math.min(26, x + 1.7), g = w3Gy(x, -3.6);
+    fbox(x - .08, x + .08, g, g + 1.05, -3.68, -3.52);
+    for (const [ya, yb] of [[.42, .56], [.8, .94]]) fbox(x, x1, g + ya, g + yb, -3.65, -3.55);
+    ci.push([x + .85, -3.6, .75]);
+  }
+  fbox(25.92, 26.08, w3Gy(26, -3.6), w3Gy(26, -3.6) + 1.05, -3.68, -3.52);
   for (let x = -36; x < 36; x += 2) { if (x >= -3 && x < 3) continue; const q = pts => F.push({ pts, col: [132, 112, 94], n: [0, 0, -1], cx: x + 1, cy: 1.2, cz: 32 }); q([[x, 0, 32], [x + 2, 0, 32], [x + 2, 2.4, 32], [x, 2.4, 32]]); }
   // neighbours
   for (const [id, img, x, z] of [['maple', 'vil1', -7, 9], ['sorrel', 'vil3', 3, 17.5], ['fern', 'vil5', 9, 20], ['willow', 'vil6', 13, 11.5], ['pip', 'vil2', 11, 3.5], ['alder', 'vil2', 4, 45], ['mrsalder', 'vil4', 7, 46.5], ['nettle', 'vil5', -6, 38]]) O.push({ k: 'npc', id, img, x, z, y: w3Gy(x, z), h: id === 'pip' ? 1.05 : 1.45, ph: R() * 6 });
