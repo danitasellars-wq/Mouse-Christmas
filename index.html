@@ -4030,7 +4030,7 @@ function vPlaceInit(id) {
 function vLoad() {
   if (V.imgs) return; V.imgs = {};
   const ld = (k, f) => { const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; };
-  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
+  ld('square', 'game-vil-square.jpg'); ld('tree', 'game-vil-tree.jpg'); ld('elder', 'game-vil-elder.jpg'); ld('rmB', 'game-room-kitchen.jpg'); ld('rmC', 'game-room-library.jpg'); ld('rmB2', 'game-room-bedroom.jpg'); ld('rmA', 'game-room-hearth.jpg'); ld('rmB3', 'game-room-kitchen2.jpg'); for (const b of ['cottage', 'rootdoor', 'trunk', 'treehouse', 'well', 'signpost']) ld('b_' + (b === 'treehouse' ? 'tree' : b === 'signpost' ? 'sign' : b), 'game-bld-' + b + '.png'); for (const f of ['chairF', 'chairS', 'table', 'fireL']) ld('f_' + f, 'game-fur-' + f + '.png');
   for (const f of ['stool', 'chair', 'basket', 'barrel', 'rug']) ld('f_' + f + '35', 'game-35-' + f + '.png');
   for (const f of ['elderF', 'elderS', 'elderB', 'dameF', 'dameS', 'dameB']) ld('c_' + f, 'game-ch-' + f + '.png');
   for (let i = 1; i <= 6; i++) ld('vil' + i, 'game-37-vil' + i + '.png');
@@ -4057,6 +4057,11 @@ function openVillage() {
     e.preventDefault(); const r = cv.getBoundingClientRect(); let x = (e.clientX - r.left) * 800 / r.width, y = (e.clientY - r.top) * 450 / r.height;
     if (V.story || V.say) { vAdvance(); return; }
     if (V.prompt && V.prompt.sx != null && Math.abs(x - V.prompt.sx) < 130 && Math.abs(y - V.prompt.sy) < 22) { vDo(V.prompt.key); return; }
+    if (V.out) {
+      let best = null, bd = 66; for (const h of V.hotc.concat(V.items.filter(i => !i.got))) { const gx = h.cx != null ? h.cx : h.x, gz = h.cy != null ? h.cy : h.y, q = w3Scr(gx, w3Gy(gx, gz) + 1, gz); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = h; } }
+      if (best) { V.target = { x: best.cx != null ? best.cx : best.x, y: best.cy != null ? best.cy : best.y }; V.act = best; } else { const g = w3Ray(x, y); if (g && w3Walk(g[0], g[1])) { V.target = { x: g[0], y: g[1] }; V.act = null; } }
+      return;
+    }
     [x, y] = vS2W(x, y);
     const hs = vHot(); let best = null, bd = 34; for (const h of hs) { const d = Math.hypot(h.cx - x, h.cy - 40 * 0 - y); if (d < bd) { bd = d; best = h; } }
     for (const h of hs) { const d = Math.hypot(h.lx - x, h.ly - y); if (d < 40 && d < bd + 20) { best = h; bd = d; } }
@@ -4069,6 +4074,7 @@ function vHot() {
   const P = V.pl; if (P.rooms) return V.hotc; return V.hotc;
 }
 function vEnter(id, at, first) {
+  if (id === 'square' || id === 'tree') { w3Enter(id, at); return; }
   const out = !!VPLACES[id], P = out ? vPlaceInit(id) : VROOMS[id];
   V.place = id; V.out = out; V.pl = P; V.target = null; V.act = null;
   if (out) { V.poly = P.polyc; V.hotc = P.hot.map(h => Object.assign(h, { cx: h.x * VK, cy: h.y * VK, lx: h.x * VK, ly: h.y * VK - 40 })); V.items = P.itc; }
@@ -4103,7 +4109,7 @@ function vPathTo(tx, ty) {
 // Three keys: P picks something up, O opens a door (or takes the steps), E talks, looks and hands things over.
 const vKind = { P: ['item'], O: ['door', 'exit'], E: ['npc', 'chat', 'look'] };
 function vNearKey(key) {
-  let best = null, bd = key === 'P' ? 46 : 58; const m = V.m;
+  let best = null, bd = V.out ? (key === 'P' ? 2.3 : 3.8) : (key === 'P' ? 46 : 58); const m = V.m;
   if (key === 'P') { for (const it of V.items) if (!it.got) { const d = Math.hypot(it.x - m.x, it.y - m.y); if (d < bd) { bd = d; best = it; } } return best; }
   for (const h of V.hotc) if (vKind[key].includes(h.k)) { const d = Math.hypot(h.cx - m.x, h.cy - m.y); if (d < bd) { bd = d; best = h; } } return best;
 }
@@ -4111,7 +4117,7 @@ function vNear() { return vNearKey('E'); }
 function vPick(it) {
   const k = it.k; if (V[k] >= 6) { vToast('Your paws are full'); return; }
   it.got = true; V.got[V.place + it.i] = V.t; V[k]++; vToast(k === 'cone' ? 'A pine cone  (' + V.cone + ')' : 'A stick  (' + V.stick + ')');
-  for (let i = 0; i < 6; i++) V.sparks.push({ x: it.x, y: it.y - 8, vx: Math.random() * 60 - 30, vy: -Math.random() * 60, life: .5 });
+  { const q0 = V.out ? (w3Scr(it.x, w3Gy(it.x, it.y) + .4, it.y) || [400, 300]) : [it.x, it.y - 8]; for (let i = 0; i < 6; i++) V.sparks.push({ x: q0[0], y: q0[1], vx: Math.random() * 60 - 30, vy: -Math.random() * 60, life: .5 }); }
 }
 function vPrompt() {   // the one thing to offer right now: the nearest of the three
   if (V.say || V.story || V.fadeTo) return null; let best = null, bd = 1e9;
@@ -4147,7 +4153,7 @@ function vAdvance() {
 function vToast(s) { V.msg = s; V.msgT = 2.2; }
 function vUse(h) {
   if (h.k === 'door' && h.to === 'run') { toast('Into the Holly Berry Tunnel...'); V.fade = 0; openGame(true); }
-  else if (h.k === 'door') { vGo(h.to, null, h.name); }
+  else if (h.k === 'door') { if (V.out) V.back3 = { x: h.cx, z: h.cy }; vGo(h.to, null, h.name); }
   else if (h.k === 'exit') { vGo(h.to, h.at || (!V.out && V.pl.at) || null); }
   else if (h.k === 'look') vSay('', [h.text], false);
   else if (h.k === 'chat') {
@@ -4185,6 +4191,7 @@ function vFrame(ts) {
   vNpcStep(dt); vMove(dt); vDraw();
 }
 function vMove(dt) {
+  if (V.out) { w3Move(dt); return; }
   const m = V.m; if (V.say || V.story || V.fadeTo || (V.npc && !V.npc.sit && V.npc.q.length && V.npc.q[0].go && V.npc.q.length > 5)) { m.mv = false; return; }
   let ix = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), iy = (V.keys.d ? 1 : 0) - (V.keys.u ? 1 : 0), arrived = false;
   if (!ix && !iy && V.target) {
@@ -4399,6 +4406,7 @@ function vDraw() {
   const c = V.ctx, cv = V.cv, w = cv.clientWidth || 800, dpr = window.devicePixelRatio || 1, pw = Math.round(w * dpr), ph = Math.round(w * dpr * 450 / 800);
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
   c.setTransform(pw / 800, 0, 0, pw / 800, 0, 0); c.fillStyle = '#1B1630'; c.fillRect(0, 0, 800, 450);
+  if (V.out) { vDraw3(c); return; }
   const P = V.pl; vCamStep(V.dt || .016); const C = V.cam;
   c.save(); c.translate(400, VCAM_AY); c.scale(C.z, C.z); c.translate(-C.x, -C.y);
   if (V.out) { const im = V.imgs && V.imgs[P.img]; if (im) c.drawImage(im, 0, 0, 800, 450); } else vRoom(c);
@@ -4411,11 +4419,14 @@ function vDraw() {
   c.fillStyle = '#FFE9A8'; for (const q of V.sparks) { c.globalAlpha = clamp(q.life * 2, 0, 1); c.beginPath(); c.arc(q.x, q.y, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
   c.restore();   // back to the screen: the prompt, snow and labels do not move with the camera
   if (pr) { const sp = vW2S(pr.x, pr.y); pr.sx = clamp(sp[0], 130, 670); pr.sy = Math.max(34, sp[1] - 74 * C.z * .55); vTxt(c, pr.key + '  ' + pr.label, pr.sx, pr.sy, 15); }
+  vOverlay(c);
+}
+function vOverlay(c) {
   c.fillStyle = '#fff'; for (const f of V.flakes) { c.globalAlpha = V.out ? .75 : .25; c.beginPath(); c.arc(f.x, f.y, f.r, 0, 7); c.fill(); } c.globalAlpha = 1;
   const vg = c.createRadialGradient(400, 225, 240, 400, 225, 560); vg.addColorStop(0, 'rgba(20,16,40,0)'); vg.addColorStop(1, 'rgba(20,16,40,.42)'); c.fillStyle = vg; c.fillRect(0, 0, 800, 450);
   // place name and what he is carrying
   c.fillStyle = 'rgba(255,252,242,.92)'; c.strokeStyle = WK.gold; c.lineWidth = 2; c.beginPath(); c.roundRect(10, 10, 232, 52, 12); c.fill(); c.stroke(); c.textAlign = 'left'; c.font = '700 15px Fraunces, Georgia, serif'; c.fillStyle = '#7A1D23';
-  const nm = V.out ? (V.place === 'square' ? 'The village square' : 'The tree houses') : V.pl.name; c.fillText(nm, 22, 30); c.font = '500 12.5px Fraunces, Georgia, serif'; c.fillStyle = '#5C4630'; c.fillText('cones ' + V.cone + '  ·  sticks ' + V.stick + '  ·  gifts ' + V.gifts, 22, 50);
+  const nm = V.out ? (V.m.y >= 30 ? 'The tree houses' : 'The village square') : V.pl.name; c.fillText(nm, 22, 30); c.font = '500 12.5px Fraunces, Georgia, serif'; c.fillStyle = '#5C4630'; c.fillText('cones ' + V.cone + '  ·  sticks ' + V.stick + '  ·  gifts ' + V.gifts, 22, 50);
   if (V.msgT > 0) vTxt(c, V.msg, 400, 70, 16, '#FFE08A');
   // a thank-you story: your paintings, one panel at a time
   if (V.story) {
@@ -4436,6 +4447,178 @@ function vDraw() {
   if (V.debug) { c.strokeStyle = '#0f0'; c.lineWidth = 2; c.beginPath(); V.poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.stroke(); for (const h of V.hotc) { c.fillStyle = '#f0f'; c.fillRect(h.cx - 3, h.cy - 3, 6, 6); } for (const it of V.items) { c.fillStyle = '#ff0'; c.fillRect(it.x - 2, it.y - 2, 4, 4); } }
 }
 
+</script>
+<script>
+// ── The village in 3D: a camera that stays close behind the mouse, turns when he turns, and goes up and down real steps ──
+// World units: the mouse is 1 tall. x is east, z is north (the steps up to the tree houses are at z 26 to 32). A heading of 0 faces north.
+const W3 = { F: 520, pitch: .21, camDist: 3.3, camH: 1.85, ready: false, cam: { x: 0, y: 2, z: -5, yaw: 0 }, circ: [], objs: [], faces: [], lamps: [] };
+const W3R = { sq: [-27, 27, -4, 26], st: [-3, 3, 26, 32], te: [-27, 27, 32, 58] };
+const w3In = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
+const w3Walk = (x, z) => w3In(W3R.sq, x, z) || w3In(W3R.st, x, z) || w3In(W3R.te, x, z);
+function w3Gy(x, z) { if (w3In(W3R.te, x, z)) return 2.4; if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor(z - 26) + 1) * .4); return 0; }
+const w3Ang = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const W3PATH = [[[0, -4], [-1, 6], [-4, 14], [-2, 22], [0, 32], [0, 40], [-14, 40]], [[-4, 14], [-17, 10]], [[-1, 6], [17, 8]], [[3, 8], [22, 14]], [[0, 40], [9, 46]]];
+const W3FOG = [43, 56, 104];
+function w3Rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+function w3Build() {
+  if (W3.ready) return; W3.ready = true;
+  for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['fence', 2], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) { try { sprMake(n, v); } catch (e) {} }
+  const R = w3Rng(7), ro = (a, b) => a + (b - a) * R(), O = W3.objs, ci = W3.circ;
+  const bld = (img, x, z, h, y, r) => { O.push({ k: 'img', img, x, z, y: y || 0, h }); if (r) ci.push([x, z + 1, r]); };
+  bld('b_cottage', -17, 11, 5.4, 0, 2.7); bld('b_rootdoor', 17, 9, 5.8, 0, 2.9); bld('b_well', 0, 15, 3.5, 0, 1.5); bld('b_sign', 5, 2, 3.8, 0, .5);
+  O.push({ k: 'tunnel', x: 23, z: 15, y: 0, h: 5.6 }); ci.push([23, 16, 2.3]);
+  bld('b_trunk', -14, 41, 8.6, 2.4, 3.4); bld('b_tree', 11, 48, 11, 2.4, 3.6); bld('b_cottage', 19, 40, 5.4, 2.4, 2.7); bld('b_rootdoor', -19, 51, 5.8, 2.4, 2.9); bld('b_trunk', 3, 55, 9, 2.4, 3.4);
+  // lanterns
+  for (const [x, z] of [[-9, 6], [9, 7], [-5, 16], [5, 17], [-2, 1], [4, 25], [-4, 25], [-8, 37], [8, 40], [0, 50], [15, 14], [-13, 16]]) { O.push({ k: 'spr', n: 'lantern', v: 0, x, z, y: w3Gy(x, z), h: 3.3, lamp: 1 }); W3.lamps.push([x, z, 1]); }
+  for (const [x, z] of [[-17, 9.2], [17, 7.4], [23, 13], [-14, 39.5], [0, 15]]) W3.lamps.push([x, z, .9]);
+  // forest all round, bushes and rocks along the edges
+  for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 63) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: z >= 30 ? 2.4 : 0, h: ro(13, 20), flip: R() < .5 }); }
+  for (let i = 0; i < 70; i++) { const side = R(), x = side < .35 ? ro(-26, -22) : side < .7 ? ro(22, 26) : ro(-26, 26), z = side < .7 ? ro(-3, 26) : (R() < .5 ? ro(-4, -2) : ro(33, 57)); if (w3In(W3R.st, x, z)) continue; if (x > 20 && x < 26 && z > 12 && z < 19) continue; const n = R() < .5 ? 'holly' : R() < .5 ? 'hedge' : 'shrub'; O.push({ k: 'spr', n, v: (R() * 3) | 0, x, z, y: w3Gy(x, z), h: ro(1.5, 2.4), flip: R() < .5 }); ci.push([x, z, .7]); }
+  for (let i = 0; i < 26; i++) { const x = ro(-24, 24), z = R() < .6 ? ro(0, 24) : ro(34, 56); if (w3In(W3R.st, x, z)) continue; const n = R() < .5 ? 'rock' : R() < .5 ? 'stump' : 'mush'; O.push({ k: 'spr', n, v: (R() * (n === 'rock' ? 3 : 2)) | 0, x, z, y: w3Gy(x, z), h: n === 'mush' ? .5 : n === 'stump' ? 1.1 : .9, flip: R() < .5 }); if (n !== 'mush') ci.push([x, z, .6]); }
+  for (let x = -25; x <= 25; x += 3.4) O.push({ k: 'spr', n: 'fence', v: (x * 7 | 0) & 1, x, z: -3.6, y: 0, h: 1.5, flip: R() < .5 });
+  // the steps: each one is a block with a snowy top, a stone face and sides
+  const stone = [138, 118, 98], top = [226, 234, 250], F = W3.faces;
+  const box = (x0, x1, z0, z1, y0, y1) => {
+    const q = (pts, col, n) => F.push({ pts, col, n, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: (z0 + z1) / 2 });
+    q([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], top, [0, 1, 0]);
+    q([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], stone, [0, 0, -1]); q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [118, 100, 84], [0, 0, 1]);
+    q([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [110, 94, 80], [-1, 0, 0]); q([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [110, 94, 80], [1, 0, 0]);
+  };
+  for (let i = 0; i < 6; i++) box(-3, 3, 26 + i, 27 + i, 0, (i + 1) * .4);
+  for (let x = -36; x < 36; x += 2) { if (x >= -3 && x < 3) continue; const q = pts => F.push({ pts, col: [132, 112, 94], n: [0, 0, -1], cx: x + 1, cy: 1.2, cz: 32 }); q([[x, 0, 32], [x + 2, 0, 32], [x + 2, 2.4, 32], [x, 2.4, 32]]); }
+  // neighbours
+  for (const [id, img, x, z] of [['maple', 'vil1', -7, 9], ['sorrel', 'vil3', 3, 17.5], ['fern', 'vil5', 9, 20], ['willow', 'vil6', 13, 11.5], ['pip', 'vil2', 11, 3.5], ['alder', 'vil2', 4, 45], ['mrsalder', 'vil4', 7, 46.5], ['nettle', 'vil5', -6, 38]]) O.push({ k: 'npc', id, img, x, z, y: w3Gy(x, z), h: id === 'pip' ? 1.05 : 1.45, ph: R() * 6 });
+  // what each hot spot is called, where it is, and what it needs
+  const sq = VPLACES.square.hot, tr = VPLACES.tree.hot, find = (L, f) => L.find(f), H = [];
+  const add = (h, x, z) => H.push(Object.assign({}, h, { x, y: z }));
+  add(find(sq, h => h.to === 'roomA'), -17, 11); add(find(sq, h => h.to === 'run'), 23, 14); add(find(sq, h => h.to === 'roomB'), 17, 8.5);
+  for (const [id, x, z] of [['maple', -7, 9], ['sorrel', 3, 17.5], ['fern', 9, 20], ['willow', 13, 11.5], ['pip', 11, 3.5]]) add(find(sq, h => h.id === id), x, z);
+  add(find(tr, h => h.to === 'roomC'), -14, 40.5); for (const [id, x, z] of [['alder', 4, 45], ['mrsalder', 7, 46.5], ['nettle', -6, 38]]) add(find(tr, h => h.id === id), x, z);
+  W3.hot = H.map(h => { h.label = h.label; return h; });
+  W3.items = [['cone', -11, 3], ['cone', 7, -1], ['cone', 19, 3], ['cone', 14, 21], ['cone', -20, 20], ['cone', -3, 41], ['cone', 15, 52], ['stick', -22, 8], ['stick', 8, 12], ['stick', -8, 22], ['stick', 20, 22], ['stick', 6, 36], ['stick', -18, 46], ['stick', 22, 54]].map((a, i) => ({ k: a[0], x: a[1], y: a[2], i }));
+}
+
+function w3Enter(id, at) {
+  w3Build(); const P = VPLACES.square; V.place = 'square'; V.out = true; V.pl = P; V.target = null; V.act = null; V.npc = null; V.walkers = []; V.cam = null;
+  V.poly = [[-27, -4], [27, -4], [27, 58], [-27, 58]]; V.hotc = W3.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y })); V.items = W3.items;
+  const m = V.m; let x = 0, z = -1, hd = 0;
+  if (V.back3) { const d = V.back3; x = d.x; z = d.z - 3.6; hd = Math.atan2(-d.x * .4, 12 - z); if (d.z > 30) { z = d.z - 3.6; hd = Math.atan2(-d.x * .3, 44 - z); } V.back3 = null; }
+  m.x = x; m.y = z; m.hd = hd; m.yy = w3Gy(x, z); m.up = true; m.sp = 0; m.mv = false;
+  const C = W3.cam; C.yaw = hd; C.x = x - Math.sin(hd) * W3.camDist; C.z = z - Math.cos(hd) * W3.camDist; C.y = m.yy + W3.camH;
+  const now = V.t; for (const it of V.items) { const g = V.got['square' + it.i]; it.got = g != null && now - g < 70; }
+}
+
+function w3Move(dt) {
+  const m = V.m; m.hd = m.hd || 0; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
+  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
+  if (!turn && !fwd && V.target) {   // tap to walk: turn towards the spot, then go
+    const dx = V.target.x - m.x, dz = V.target.y - m.y, d = Math.hypot(dx, dz);
+    if (d < .5) { V.target = null; if (V.act) V.act = null; } else { const da = w3Ang(Math.atan2(dx, dz) - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15; }
+  }
+  m.hd += tr * 2.4 * dt; m.sp = clamp((m.sp || 0) + (go ? dt * 6 : -dt * 10), 0, 1);
+  let moved = false;
+  if (go && m.sp > 0) {
+    const v = (go > 0 ? 3.7 : 2.2) * m.sp * dt * Math.abs(go), nx = m.x + Math.sin(m.hd) * v * Math.sign(go), nz = m.y + Math.cos(m.hd) * v * Math.sign(go);
+    const ok = (x, z) => w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35);
+    if (ok(nx, nz)) { m.x = nx; m.y = nz; moved = true; } else if (ok(nx, m.y)) { m.x = nx; moved = true; } else if (ok(m.x, nz)) { m.y = nz; moved = true; } else if (V.target) { V.target = null; V.act = null; }
+  }
+  m.mv = moved; if (moved) m.ph += dt * 13; m.up = true;
+  m.yy += (w3Gy(m.x, m.y) - m.yy) * Math.min(1, dt * 12);
+  // the camera: close behind, swinging round after him
+  const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
+  const tx = m.x - Math.sin(C.yaw) * W3.camDist, tz = m.y - Math.cos(C.yaw) * W3.camDist, k = 1 - Math.exp(-dt * 8);
+  C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; C.y += (m.yy + W3.camH - C.y) * (1 - Math.exp(-dt * 5));
+}
+
+// camera space: returns [right, up, depth]
+function w3Cs(x, y, z) {
+  const C = W3.cam, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), sp = Math.sin(W3.pitch), cp = Math.cos(W3.pitch), dx = x - C.x, dy = y - C.y, dz = z - C.z, r = dx * cy - dz * sy, f = dx * sy + dz * cy;
+  return [r, dy * cp + f * sp, f * cp - dy * sp];
+}
+function w3Scr(x, y, z) { const p = w3Cs(x, y, z), F = W3.F; return p[2] > .05 ? [400 + F * p[0] / p[2], 225 - F * p[1] / p[2], p[2]] : null; }
+function w3Ray(sx, sy) {   // where a tap lands on the ground
+  const C = W3.cam, F = W3.F, xr = (sx - 400) / F, up = (225 - sy) / F, cp = Math.cos(W3.pitch), sp = Math.sin(W3.pitch), zf = cp + up * sp, dy = up * cp - sp;
+  if (dy >= -.01) return null; const cy = Math.cos(C.yaw), sy2 = Math.sin(C.yaw), dx = xr * cy + zf * sy2, dz = -xr * sy2 + zf * cy, t = (V.m.yy - C.y) / dy; return [C.x + dx * t, C.z + dz * t];
+}
+function w3Fog(col, d, a) { const f = clamp((d - 14) / 46, 0, 1) * (a == null ? 1 : a); return `rgb(${col[0] + (W3FOG[0] - col[0]) * f | 0},${col[1] + (W3FOG[1] - col[1]) * f | 0},${col[2] + (W3FOG[2] - col[2]) * f | 0})`; }
+function w3Quad(c, pts, fill, edge) {   // pts: world [x,y,z] x4; clipped against the near plane
+  let P = pts.map(p => w3Cs(p[0], p[1], p[2])); const near = .35, out = [];
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ina = a[2] >= near, inb = b[2] >= near; if (ina) out.push(a); if (ina !== inb) { const t = (near - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]); } }
+  if (out.length < 3) return false; const F = W3.F; c.beginPath(); for (let i = 0; i < out.length; i++) { const p = out[i], x = 400 + F * p[0] / p[2], y = 225 - F * p[1] / p[2]; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath();
+  c.fillStyle = fill; c.fill(); if (edge) { c.strokeStyle = fill; c.lineWidth = .9; c.stroke(); } return true;
+}
+function w3Light(x, z) { let w = 0; for (const l of W3.lamps) { const d = Math.hypot(x - l[0], z - l[1]); if (d < 9) { const t = 1 - d / 9; w += t * t * l[2]; } } return Math.min(1, w); }
+function w3PathD(x, z) { let best = 99; for (const P of W3PATH) for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)); if (d < best) best = d; } return best; }
+
+function w3Draw(c) {
+  const C = W3.cam, F = W3.F, hy = 225 - F * Math.tan(W3.pitch);
+  let g = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); c.fillStyle = g; c.fillRect(0, 0, 800, 450);
+  c.fillStyle = `rgb(${W3FOG})`; c.fillRect(0, Math.max(0, hy), 800, 450);
+  // snow flakes drift with the sky; the ground is a grid of snowy tiles, nearest drawn last
+  const tiles = [], cx0 = Math.floor(C.x / 2) * 2, cz0 = Math.floor(C.z / 2) * 2;
+  for (let ix = -19; ix <= 19; ix++) for (let iz = -19; iz <= 19; iz++) {
+    const x0 = cx0 + ix * 2, z0 = cz0 + iz * 2, mx = x0 + 1, mz = z0 + 1, h = mz >= 32 ? 2.4 : 0, p = w3Cs(mx, h, mz); if (p[2] < -2 || p[2] > 64) continue;
+    const sx = 400 + F * p[0] / Math.max(p[2], .4); if (sx < -500 || sx > 1300) continue; tiles.push([p[2], x0, z0, h]);
+  }
+  tiles.sort((a, b) => b[0] - a[0]);
+  for (const [d, x0, z0, h] of tiles) {
+    const mx = x0 + 1, mz = z0 + 1, lt = w3Light(mx, mz), pd = w3PathD(mx, mz), pa = clamp(1 - pd / 2.3, 0, 1), n = (((x0 * 73856093) ^ (z0 * 19349663)) & 255) / 255 - .5;
+    const base = [205 + n * 9, 216 + n * 8, 246 + n * 6], warm = [255, 224, 168], pth = [226, 206, 178], w = lt * .62;
+    const col = [0, 1, 2].map(i => (base[i] * (1 - w) + warm[i] * w) * (1 - pa * .5) + pth[i] * pa * .5 * (.78 + lt * .22));
+    const sh = .66 + .34 * Math.min(1, lt + .35); w3Quad(c, [[x0, h, z0], [x0 + 2, h, z0], [x0 + 2, h, z0 + 2], [x0, h, z0 + 2]], w3Fog(col.map(v => v * sh), d), true);
+  }
+  // everything that stands up, far to near
+  const L = [];
+  const add = (zz, f) => L.push([zz, f]);
+  for (const o of W3.objs) { const p = w3Cs(o.x, o.y, o.z); if (p[2] < .7 || p[2] > 70) continue; const sx = 400 + F * p[0] / p[2]; if (Math.abs(sx - 400) > 420 + F * o.h * .9 / p[2]) continue; add(p[2], () => w3Obj(c, o, p)); }
+  for (const f of W3.faces) { const nx = f.n[0], nz = f.n[2], vis = f.n[1] ? C.y > f.cy : (C.x - f.cx) * nx + (C.z - f.cz) * nz > 0; if (!vis) continue; const p = w3Cs(f.cx, f.cy, f.cz); if (p[2] < .4 || p[2] > 60) continue; add(p[2] - (f.n[1] ? .02 : 0), () => { const sh = f.n[1] ? 1 : .9; w3Quad(c, f.pts, w3Fog(f.col.map(v => v * sh), p[2]), true); }); }
+  for (const it of V.items) { if (it.got) continue; const gy = w3Gy(it.x, it.y), p = w3Cs(it.x, gy, it.y); if (p[2] < .7 || p[2] > 40) continue; add(p[2], () => w3Item(c, it, gy)); }
+  { const m = V.m, p = w3Cs(m.x, m.yy, m.y); add(p[2], () => w3Mouse(c)); }
+  L.sort((a, b) => b[0] - a[0]); for (const [, f] of L) f();
+  // dusk haze near the horizon
+  g = c.createLinearGradient(0, hy - 30, 0, hy + 90); g.addColorStop(0, 'rgba(120,110,170,0)'); g.addColorStop(.35, 'rgba(120,110,170,.22)'); g.addColorStop(1, 'rgba(43,56,104,0)'); c.fillStyle = g; c.fillRect(0, hy - 30, 800, 120);
+}
+function w3Spr(c, sp, p, Hh, flip, alpha) {
+  const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], k = Hh * F / p[2] / sp.ay; if (k <= 0) return null;
+  c.save(); c.globalAlpha = alpha == null ? 1 : alpha; c.translate(sx, sy); if (flip) c.scale(-1, 1); c.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.c.width * k, sp.c.height * k); c.restore(); return [sx, sy, k];
+}
+function w3Shadow(c, p, rad, a) { if (p[2] < .3) return; const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = rad * F / p[2]; c.fillStyle = `rgba(30,30,70,${a || .28})`; c.beginPath(); c.ellipse(sx, sy, r, r * .3, 0, 0, 7); c.fill(); }
+function w3Obj(c, o, p) {
+  const F = W3.F, fade = clamp((62 - p[2]) / 18, 0, 1);
+  if (o.k === 'img') { const im = V.imgs && V.imgs[o.img]; if (!im) return; w3Shadow(c, p, o.h * .5, .22); const w = o.h * im.width / im.height; w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, p, o.h, false, fade); }
+  else if (o.k === 'tunnel') { const a = V.imgs && V.imgs.f_rootarch, t = V.imgs && V.imgs.f_tunnelin; if (!a) return; const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], k = o.h * F / p[2] / a.height; if (t) c.drawImage(t, sx - t.width * k * .26, sy - t.height * k * .62, t.width * k * .5, t.height * k * .6); w3Spr(c, { c: a, ax: a.width / 2, ay: a.height }, p, o.h, false, fade); c.save(); c.globalCompositeOperation = 'lighter'; const r = a.width * k * .45, gl = c.createRadialGradient(sx, sy - o.h * F / p[2] * .3, 4, sx, sy - o.h * F / p[2] * .3, r); gl.addColorStop(0, 'rgba(255,190,90,' + (.2 + .05 * Math.sin(V.t * 3)) + ')'); gl.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = gl; c.fillRect(sx - r, sy - r * 2, r * 2, r * 2); c.restore(); }
+  else if (o.k === 'spr') { const S = SPR[o.n], sp = S && S[o.v % S.length]; if (!sp) return; if (o.n !== 'tree' && o.n !== 'lantern') w3Shadow(c, p, o.h * .35, .18); const r = w3Spr(c, sp, p, o.h, o.flip, fade);
+    if (o.lamp && r) { const gx = r[0] + (o.flip ? -1 : 1) * 34 * r[2], gy = r[1] - 124 * r[2], rad = 120 * r[2] * (1 + Math.sin(V.t * 9 + o.x) * .05); c.save(); c.globalCompositeOperation = 'lighter'; const gl = c.createRadialGradient(gx, gy, 2, gx, gy, rad); gl.addColorStop(0, 'rgba(255,214,130,.85)'); gl.addColorStop(1, 'rgba(255,214,130,0)'); c.fillStyle = gl; c.fillRect(gx - rad, gy - rad, rad * 2, rad * 2); c.restore(); } }
+  else if (o.k === 'npc') { const im = V.imgs && V.imgs[o.img]; if (!im) return; w3Shadow(c, p, .5, .3); const bob = Math.sin(V.t * 1.7 + o.ph) * .02, q = [p[0], p[1] + bob, p[2]]; w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, q, o.h, false, fade); }
+}
+function w3Item(c, it, gy) {
+  const p = w3Scr(it.x, gy, it.y); if (!p || p[2] < .3) return; const s =(.55 * W3.F / p[2]) / 28, pul = .6 + .4 * Math.sin(V.t * 3 + it.x);
+  const g = c.createRadialGradient(p[0], p[1] - 8 * s, 2, p[0], p[1] - 8 * s, 22 * s); g.addColorStop(0, `rgba(255,224,150,${.55 * pul})`); g.addColorStop(1, 'rgba(255,224,150,0)'); c.fillStyle = g; c.fillRect(p[0] - 24 * s, p[1] - 32 * s, 48 * s, 48 * s);
+  c.fillStyle = 'rgba(40,30,50,.28)'; c.beginPath(); c.ellipse(p[0], p[1] + 1, 9 * s, 3 * s, 0, 0, 7); c.fill();
+  if (it.k === 'cone') vCone(c, p[0], p[1], s * 1.1); else vSticks(c, p[0], p[1], s * 1.1);
+}
+function w3Mouse(c) {
+  const m = V.m, p = w3Cs(m.x, m.yy, m.y); if (p[2] < .3) return; const F = W3.F, h = F / p[2], sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], step = m.mv ? Math.abs(Math.sin(m.ph)) : 0, C = W3.cam;
+  c.fillStyle = 'rgba(30,30,70,.32)'; c.beginPath(); c.ellipse(sx, sy + 1, h * .3, h * .08, 0, 0, 7); c.fill();
+  const rel = w3Ang(m.hd - C.yaw), ar = Math.abs(rel), back = ar < .75, front = ar > 2.3;
+  if (V.carry > 0 && V.imgs && V.imgs.gm0) {
+    const fr = back ? 7 : m.mv ? [1, 2, 6, 3][Math.floor(m.ph * .45) & 3] : 0, gi = V.imgs['gm' + fr]; if (gi) { const gh = h * 1.12, gw = gh * gi.width / gi.height; c.save(); c.translate(sx, sy - step * h * .03); if (!back && rel < 0) c.scale(-1, 1); c.drawImage(gi, -gw * .5, -gh, gw, gh); c.restore(); return; }
+  }
+  const run = [1, 2, 3, 4, 5, 6, 7, 8].map(i => ART['run' + i]), runOk = run.every(Boolean);
+  if (back && runOk) { const im = run[m.mv ? Math.floor(m.ph * .75) & 7 : 0], hh = h * 1.28, w = hh * im.width / im.height; c.save(); c.translate(sx, sy - step * h * .03); c.drawImage(im, -w * .63, -hh * .72, w, hh); c.restore(); return; }
+  const im = front ? (ART.mouse || ART.side) : (ART.side || ART.mouse); if (!im) return; const hh = h, w = hh * im.width / im.height;
+  c.save(); c.translate(sx, sy - step * h * .03); if (!front && rel < 0) c.scale(-1, 1); if (m.mv) c.rotate(Math.sin(m.ph) * .03); c.drawImage(im, -w * .5, -hh * .97, w, hh); c.restore();
+}
+function vDraw3(c) {
+  w3Draw(c);
+  // little sparks from picking things up, and a bounce over anyone waiting for something you carry
+  c.fillStyle = '#FFE9A8'; for (const q of V.sparks) { c.globalAlpha = clamp(q.life * 2, 0, 1); c.beginPath(); c.arc(q.x, q.y, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
+  for (const h of V.hotc) if (h.k === 'npc' && h.wants && V[h.wants] >= h.need && !V.say) { const p = w3Scr(h.cx, w3Gy(h.cx, h.cy) + 2.1, h.cy); if (p) vTxt(c, '!', p[0], p[1] + Math.sin(V.t * 4) * 3, 22, '#FFE08A'); }
+  const pr = vPrompt(); V.prompt = pr;
+  if (pr) { const p = w3Scr(pr.x, w3Gy(pr.x, pr.y) + 1.9, pr.y) || [400, 150]; pr.sx = clamp(p[0], 130, 670); pr.sy = clamp(p[1], 40, 330); vTxt(c, pr.key + '  ' + pr.label, pr.sx, pr.sy, 15); }
+  vOverlay(c);
+}
 </script>
 <script>
 // ── Save across devices: Google Drive (hidden app folder), same sign-in as Maison and Daybook. Redirect flow, no popups. ──
