@@ -4727,18 +4727,24 @@ function w3Goal(m, T) {   // where to head for right now: straight at it, or rou
   if (lm === 2) return ax > 1.8 ? [0, 34.5, 0] : lt === 1 ? [T.x, T.y, 1] : [0, 24.6, 0];
   return lt === 2 ? [0, 33.6, 0] : [0, 24.6, 0];
 }
+// the camera swings round after him on deliberate turns only; walking round a tree or wall must not swing the whole world
+function w3CamYaw(C, m, dt, course) {
+  let da = w3Ang((course == null ? m.hd : course) - C.yaw), r = 2.8;
+  if (course != null) { r = 1.5; const ab = Math.abs(da); da = ab < .35 ? 0 : da - Math.sign(da) * .35; }
+  C.yaw += da * (1 - Math.exp(-dt * r));
+}
 const w3Ok = (x, z) => (V && V.oak) ? oakOk(x, z) : (w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35));
 function w3Move(dt) {
   if (V.oak) { oakMove(dt); return; }
   dt = Math.max(0, Math.min(dt, .1)); const m = V.m; m.hd = m.hd || 0; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
-  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
+  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn; let course = null;
   if (!turn && !fwd && V.target) {   // tap to walk: turn towards the spot (round things in the way, up and down the steps), then go
     const G = w3Goal(m, V.target), dx = G[0] - m.x, dz = G[1] - m.y, d = Math.hypot(dx, dz);
     if (G[2] && d < .5) { V.target = null; if (V.act) V.act = null; }
     else {
       const a0 = Math.atan2(dx, dz); let want = a0; const sd = V.sdir || 1;
       for (const o of [0, .45 * sd, .9 * sd, 1.4 * sd, -.45 * sd, -.9 * sd, -1.4 * sd]) { const a = a0 + o, look = Math.min(1.3, d); if (w3Ok(m.x + Math.sin(a) * look, m.y + Math.cos(a) * look)) { want = a; if (o) V.sdir = Math.sign(o); break; } }
-      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15;
+      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15; course = d > 2.4 ? a0 : W3.cam.yaw;
     }
   }
   m.hd += tr * 2.4 * dt; m.sp = clamp((m.sp || 0) + (go ? dt * 6 : -dt * 10), 0, 1);
@@ -4751,7 +4757,7 @@ function w3Move(dt) {
   if (moved) { const P = V.prints || (V.prints = []), l = P[P.length - 1]; if (!l || Math.hypot(l.x - m.x, l.z - m.y) > .8) { P.push({ x: m.x, z: m.y, a: m.hd, s: l ? -l.s : 1, t: V.t }); if (P.length > 70) P.shift(); } }
   m.yy += (w3Gy(m.x, m.y) - m.yy) * Math.min(1, dt * 14);
   // the camera: close behind, swinging round after him
-  const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
+  const C = W3.cam; w3CamYaw(C, m, dt, course);
   const tx = m.x - Math.sin(C.yaw) * W3.camDist, tz = m.y - Math.cos(C.yaw) * W3.camDist, k = 1 - Math.exp(-dt * 8);
   C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; const ty = Math.max(m.yy + W3.camH, Math.max(w3T(C.x, C.z), w3T(C.x + Math.sin(C.yaw) * 1.5, C.z + Math.cos(C.yaw) * 1.5)) + 1.2); C.y += (ty - C.y) * (1 - Math.exp(-dt * (ty > C.y ? 12 : 5)));
 }
@@ -5259,14 +5265,14 @@ function oakEnter(id, at) {
 function oakCamClamp(C) { const w = V.oak.sp.W, mg = -2.6; C.x = clamp(C.x, w[0] + mg, w[1] - mg); C.z = clamp(C.z, w[2] + mg, w[3] - mg); }
 function oakMove(dt) {
   dt = Math.max(0, Math.min(dt, .1)); const m = V.m; m.hd = m.hd || 0; OK.t += dt; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
-  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
+  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn; let course = null;
   if (!turn && !fwd && V.target) {
     const dx = V.target.x - m.x, dz = V.target.y - m.y, d = Math.hypot(dx, dz);
     if (d < .45) { V.target = null; V.act = null; }
     else {
       const a0 = Math.atan2(dx, dz); let want = a0; const sd = V.sdir || 1;
       for (const o of [0, .45 * sd, .9 * sd, 1.4 * sd, -.45 * sd, -.9 * sd, -1.4 * sd]) { const a = a0 + o, look = Math.min(1.3, d); if (oakOk(m.x + Math.sin(a) * look, m.y + Math.cos(a) * look)) { want = a; if (o) V.sdir = Math.sign(o); break; } }
-      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15;
+      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15; course = d > 2.4 ? a0 : W3.cam.yaw;
     }
   }
   m.hd += tr * 2.4 * dt; m.sp = clamp((m.sp || 0) + (go ? dt * 6 : -dt * 10), 0, 1);
@@ -5277,7 +5283,7 @@ function oakMove(dt) {
   }
   m.mv = moved; if (moved) m.ph += dt * 13; m.up = true;
   m.yy += (oakGy(m.x, m.y) - m.yy) * Math.min(1, dt * 14);
-  const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
+  const C = W3.cam; w3CamYaw(C, m, dt, course);
   const dist = V.oak.sp.camDist || W3.camDist, tx = m.x - Math.sin(C.yaw) * dist, tz = m.y - Math.cos(C.yaw) * dist, k = 1 - Math.exp(-dt * 8);
   C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; oakCamClamp(C);
   const ty = Math.min(V.oak.sp.H - .9, m.yy + W3.camH); C.y += (ty - C.y) * (1 - Math.exp(-dt * (ty > C.y ? 12 : 6)));
