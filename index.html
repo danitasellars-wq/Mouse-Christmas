@@ -95,7 +95,11 @@ var SP = (function () {
     glow: '#FFD27A', glowDeep: '#F5A23A', glowPale: '#FFF0B8', wood: '#8A6A47', woodDark: '#5E4630', twig: '#8A6B52', oak: '#B2713A'
   };
   function rng(seed) { let a = (seed >>> 0) || 1; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; }
+  function canvas(w, h) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h);
+    const gc = c.getContext; c.getContext = function (t, o) { return gc.call(c, t, t === '2d' && !o ? { willReadFrequently: true } : o); };   // painted in memory: the sprites are graded pixel by pixel afterwards, and reading a picture back from the graphics card is very slow (worst on phones)
+    return c;
+  }
   // Watercolour mottling: soft blotches of two tints blended over whatever is already painted (only where something is painted).
   function wash(ctx, w, h, R, tints, n, rmin, rmax, alpha) {
     ctx.save(); ctx.globalCompositeOperation = 'source-atop';
@@ -3314,12 +3318,14 @@ document.addEventListener('keydown', e => {
 const DUSK = [128, 142, 196];
 function eveningify(src, tint) {
   const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const x = cv.getContext('2d'); x.drawImage(src, 0, 0); let d;
+  const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0); let d;   // kept in memory, not on the graphics card: reading it back from the card is what made painting the trees take seconds
   try { d = x.getImageData(0, 0, w, h); } catch (e) { return src; }
   const a = d.data, tr = tint[0] / 255, tg = tint[1] / 255, tb = tint[2] / 255;
-  for (let i = 0; i < a.length; i += 4) {
+  for (let i = 0, n = a.length; i < n; i += 4) {
+    if (a[i + 3] === 0) continue;   // clear pixels have no colour to grade
     const r = a[i], g = a[i + 1], b = a[i + 2];
-    const warm = Math.min(1, Math.max(0, ((r + g) / 2 - b - 50) / 70)) * Math.min(1, Math.max(0, (r - 165) / 60));   // bright and yellow = a light
+    if (r <= 165) { a[i] = r * tr; a[i + 1] = g * tg; a[i + 2] = b * tb; continue; }   // not bright enough to be a light
+    const w1 = ((r + g) / 2 - b - 50) / 70, w2 = (r - 165) / 60, warm = (w1 <= 0 ? 0 : w1 > 1 ? 1 : w1) * (w2 > 1 ? 1 : w2);   // bright and yellow = a light
     a[i] = r * (tr + (1 - tr) * warm); a[i + 1] = g * (tg + (1 - tg) * warm); a[i + 2] = b * (tb + (1 - tb) * warm);
   }
   x.putImageData(d, 0, 0); return cv;
@@ -4044,6 +4050,7 @@ function vLoad() {
   ld('f_tunnelin', 'game-38-tunnelin.png'); ld('f_rootarch', 'game-38-rootarch.png'); ld('f_door', 'game-36-door.png'); ld('f_dooropen', 'game-36-dooropen.png');
   for (const f of ['A', 'B', 'C', 'D']) ld('fr' + f, 'game-35-frame' + f + '.png');
   for (const s of ['sticks', 'cones']) for (let i = 1; i <= 6; i++) ld(s + i, 'game-st-' + s + i + '.jpg');
+  if (typeof oakLoad === 'function') oakLoad();
 }
 
 function openVillage() {
@@ -4057,7 +4064,7 @@ function openVillage() {
   const sv = vSave.get();
   V = { cv, ctx: cv.getContext('2d'), id: (openVillage.n = (openVillage.n || 0) + 1), t: 0, last: 0, keys: {}, place: 'square', m: { x: 0, y: 0, dir: 1, up: false, ph: 0, mv: false }, cone: 0, stick: 0, gifts: sv.gifts || 0, target: null, act: null, say: null, story: null, fade: 0, fadeTo: null, sparks: [], got: {}, msg: null, msgT: 0,
     flakes: Array.from({ length: 70 }, () => ({ x: Math.random() * 800, y: Math.random() * 450, r: 1 + Math.random() * 2.6, v: 18 + Math.random() * 40 })) };
-  artLoad(); vLoad(); vEnter('square', null, true);
+  w3QInit(); artLoad(); vLoad(); vEnter('square', null, true);
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); const r = cv.getBoundingClientRect(); let x = (e.clientX - r.left) * 800 / r.width, y = (e.clientY - r.top) * 450 / r.height;
     if (V.story || V.say) { vAdvance(); return; }
@@ -4079,6 +4086,8 @@ function vHot() {
   const P = V.pl; if (P.rooms) return V.hotc; return V.hotc;
 }
 function vEnter(id, at, first) {
+  if (typeof oakIs === 'function' && oakIs(id)) { oakEnter(id, at); return; } V.oak = null;
+  if (typeof oakIs === 'function' && oakIs(id)) { oakEnter(id, at); return; } V.oak = null; W3.F = 520; W3.tp = Math.tan(.21);
   if (id === 'square' || id === 'tree') { w3Enter(id, at); return; }
   const out = !!VPLACES[id], P = out ? vPlaceInit(id) : VROOMS[id];
   V.place = id; V.out = out; V.pl = P; V.target = null; V.act = null;
@@ -4158,7 +4167,7 @@ function vAdvance() {
 function vToast(s) { V.msg = s; V.msgT = 2.2; }
 function vUse(h) {
   if (h.k === 'door' && h.to === 'run') { toast('Into the Holly Berry Tunnel...'); V.fade = 0; openGame(true); }
-  else if (h.k === 'door') { if (V.out) V.back3 = { x: h.cx, z: h.cy }; vGo(h.to, null, h.name); }
+  else if (h.k === 'door') { if (V.out && !V.oak) V.back3 = { x: h.cx, z: h.cy }; vGo(h.to, null, h.name); }
   else if (h.k === 'exit') { vGo(h.to, h.at || (!V.out && V.pl.at) || null); }
   else if (h.k === 'look') vSay('', [h.text], false);
   else if (h.k === 'chat') {
@@ -4186,7 +4195,7 @@ function vLoop(ts, id) {
   try { vFrame(ts); } catch (e) { console.warn('village', e); }
 }
 function vFrame(ts) {
-  const dt = Math.min(.033, V.last ? (ts - V.last) / 1000 : 0); V.last = ts; V.t += dt; V.dt = dt;
+  const t0 = performance.now(), gap = V.last ? ts - V.last : 0, dt = Math.min(.033, V.last ? (ts - V.last) / 1000 : 0); V.last = ts; V.t += dt; V.dt = dt;
   if (V.story) V.story.t += dt;
   if (V.msgT > 0) V.msgT -= dt;
   if (V.carry > 0) V.carry -= dt;
@@ -4194,6 +4203,7 @@ function vFrame(ts) {
   for (const f of V.flakes) { f.y += f.v * dt; f.x += Math.sin(V.t * .8 + f.r * 3) * 10 * dt - 5 * dt; if (f.y > 450) { f.y = -4; f.x = Math.random() * 800; } if (f.x < -4) f.x = 804; }
   if (V.fadeTo) { V.fade += dt / .35; if (V.fade >= 1 && !V.fadeTo.done) { V.fadeTo.done = true; vEnter(V.fadeTo.to, V.fadeTo.at); V.fadeTo.back = true; } if (V.fadeTo.done && V.fade >= 1) { V.fade = 1; } if (V.fadeTo.done) { V.fadeTo.u = (V.fadeTo.u || 0) + dt / .35; if (V.fadeTo.u >= 1) { V.fadeTo = null; V.fade = 0; } } }
   vNpcStep(dt); vMove(dt); vDraw();
+  w3Gov(performance.now() - t0, gap);   // time the frame so the picture quality can follow what this device can manage
 }
 function vMove(dt) {
   if (V.out) { w3Move(dt); return; }
@@ -4408,7 +4418,7 @@ function vCamStep(dt) {
 function vS2W(sx, sy) { const C = V.cam || { x: 400, y: 225, z: 1 }; return [(sx - 400) / C.z + C.x, (sy - VCAM_AY) / C.z + C.y]; }
 function vW2S(wx, wy) { const C = V.cam || { x: 400, y: 225, z: 1 }; return [(wx - C.x) * C.z + 400, (wy - C.y) * C.z + VCAM_AY]; }
 function vDraw() {
-  const c = V.ctx, cv = V.cv, w = cv.clientWidth || 800, dpr = window.devicePixelRatio || 1, pw = Math.round(w * dpr), ph = Math.round(w * dpr * 450 / 800);
+  const c = V.ctx, cv = V.cv, w = cv.clientWidth || 800, dpr = V.out ? Math.min(window.devicePixelRatio || 1, W3TIERS[W3Q.tier].dpr) * W3TIERS[W3Q.tier].rs : Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(w * dpr * 450 / 800);   // outdoors the pixel density is capped by the quality tier (3x phone screens were drawing nine pixels for every one that mattered)
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
   c.setTransform(pw / 800, 0, 0, pw / 800, 0, 0); c.fillStyle = '#1B1630'; c.fillRect(0, 0, 800, 450);
   if (V.out) { vDraw3(c); return; }
@@ -4427,11 +4437,12 @@ function vDraw() {
   vOverlay(c);
 }
 function vOverlay(c) {
-  c.fillStyle = '#fff'; for (const f of V.flakes) { c.globalAlpha = V.out ? .75 : .25; c.beginPath(); c.arc(f.x, f.y, f.r, 0, 7); c.fill(); } c.globalAlpha = 1;
-  const vg = c.createRadialGradient(400, 225, 240, 400, 225, 560); vg.addColorStop(0, 'rgba(20,16,40,0)'); vg.addColorStop(1, 'rgba(20,16,40,.42)'); c.fillStyle = vg; c.fillRect(0, 0, 800, 450);
+  c.fillStyle = '#fff'; c.globalAlpha = V.out ? .75 : .25; c.beginPath(); for (const f of (V.oak ? [] : V.flakes)) { c.moveTo(f.x + f.r, f.y); c.arc(f.x, f.y, f.r, 0, 7); } c.fill(); c.globalAlpha = 1;   // all the snowflakes in one go
+  let vg = V.vg; if (!vg) { vg = V.vg = c.createRadialGradient(400, 225, 240, 400, 225, 560); vg.addColorStop(0, 'rgba(20,16,40,0)'); vg.addColorStop(1, 'rgba(20,16,40,.42)'); }
+  c.fillStyle = vg; c.fillRect(0, 0, 800, 450);
   // place name and what he is carrying
   c.fillStyle = 'rgba(255,252,242,.92)'; c.strokeStyle = WK.gold; c.lineWidth = 2; c.beginPath(); c.roundRect(10, 10, 232, 52, 12); c.fill(); c.stroke(); c.textAlign = 'left'; c.font = '700 15px Fraunces, Georgia, serif'; c.fillStyle = '#7A1D23';
-  const nm = V.out ? (V.m.y >= 30 ? 'The tree houses' : 'The village square') : V.pl.name; c.fillText(nm, 22, 30); c.font = '500 12.5px Fraunces, Georgia, serif'; c.fillStyle = '#5C4630'; c.fillText('cones ' + V.cone + '  ·  sticks ' + V.stick + '  ·  gifts ' + V.gifts, 22, 50);
+  const nm = V.oak ? V.pl.name : V.out ? (V.m.y >= 30 ? 'The tree houses' : 'The village square') : V.pl.name; c.fillText(nm, 22, 30); c.font = '500 12.5px Fraunces, Georgia, serif'; c.fillStyle = '#5C4630'; c.fillText('cones ' + V.cone + '  ·  sticks ' + V.stick + '  ·  gifts ' + V.gifts, 22, 50);
   if (V.msgT > 0) vTxt(c, V.msg, 400, 70, 16, '#FFE08A');
   // a thank-you story: your paintings, one panel at a time
   if (V.story) {
@@ -4457,10 +4468,10 @@ function vOverlay(c) {
 // ── The village in 3D: a camera that stays close behind the mouse, turns when he turns, and goes up and down real steps ──
 // World units: the mouse is 1 tall. x is east, z is north (the steps up to the tree houses are at z 26 to 32). A heading of 0 faces north.
 const W3 = { F: 520, pitch: .21, tp: Math.tan(.21), camDist: 3.3, camH: 1.85, ready: false, cam: { x: 0, y: 2, z: -5, yaw: 0 }, circ: [], objs: [], faces: [], lamps: [] };
-const W3R = { sq: [-27, 27, -4, 26], st: [-3, 3, 26, 32], te: [-27, 27, 32, 58] };
+const W3R = { sq: [-27, 27, -4, 26], st: [-3, 3, 26, 32], te: [-27, 27, 32, 72] };
 const w3In = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
-const w3Walk = (x, z) => w3In(W3R.sq, x, z) || w3In(W3R.st, x, z) || w3In(W3R.te, x, z);
-const W3FLAT = [[-17, 11, 6.5], [17, 9, 6.5], [0, 15, 4.5], [23, 15, 6], [-14, 41, 6.5], [19, 40, 6.5], [11, 48, 7], [-19, 51, 6.5], [3, 55, 6.5], [-14, 38, 3.5], [0, -1, 3]];
+const w3Walk = (x, z) => (V && V.oak) ? oakWalk(x, z) : (w3In(W3R.sq, x, z) || w3In(W3R.st, x, z) || w3In(W3R.te, x, z));
+const W3FLAT = [[-17, 11, 6.5], [17, 9, 6.5], [0, 15, 4.5], [23, 15, 6], [-14, 41, 6.5], [19, 40, 6.5], [11, 48, 7], [-19, 51, 6.5], [3, 55, 6.5], [-14, 38, 3.5], [0, -1, 3], [0, 71, 10]];
 const W3MND = [[-12, -1, 5, .95], [13, 19, 5.5, 1.0], [-21, 19, 5, .85], [22, 1, 4.5, .75], [-6, 49, 5, .95], [14, 56, 4.5, .85], [-24, 44, 5, .8], [6, 36, 4, .6], [-8, 7, 3.5, .55]];
 const w3Ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function w3Off(x, z) {   // gentle rolling snow: low swells plus a few round drifts, flattened round the doors and the steps
@@ -4480,10 +4491,141 @@ const w3T = (x, z) => (z >= 32 ? 2.4 : w3Bank(x, z)) + w3Off(x, z);    // the gr
 const W3G = { off: new Float32Array(150 * 150).fill(NaN), lt: new Float32Array(300 * 300).fill(-1) };   // remembered heights (whole numbers) and lamp light (halves): the land never changes
 function w3OffI(x, z) { const i = x + 75, j = z + 45; if (i < 0 || i >= 150 || j < 0 || j >= 150) return w3Off(x, z); const k = i * 150 + j; let v = W3G.off[k]; if (v !== v) v = W3G.off[k] = w3Off(x, z); return v; }
 function w3LightC(x, z) { const i = ((x + 75) * 2) | 0, j = ((z + 45) * 2) | 0; if (i < 0 || i >= 300 || j < 0 || j >= 300) return w3Light(x, z); const k = i * 300 + j; let v = W3G.lt[k]; if (v < 0) v = W3G.lt[k] = w3Light(x, z); return v; }
-function w3Gy(x, z) { if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor((z - 26) / .75) + 1) * .3); return w3T(x, z); }
+function w3Gy(x, z) { if (V && V.oak) return oakGy(x, z); if (w3In(W3R.st, x, z)) return Math.min(2.4, (Math.floor((z - 26) / .75) + 1) * .3); return w3T(x, z); }
 const w3Ang = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const W3PATH = [[[0, -4], [-1, 6], [-4, 14], [-2, 22], [0, 32], [0, 40], [-14, 40]], [[-4, 14], [-17, 10]], [[-1, 6], [17, 8]], [[3, 8], [22, 14]], [[0, 40], [9, 46]]];
 const W3FOG = [132, 144, 192];
+
+// ── SIGNPOSTS: the names painted on the boards ──────────────────────────────────────────────────────────
+// W3SIGNS is the ONE place to add or change signs. Each sign has where it stands (x east, z north) and its boards from top to bottom.
+// board: 'l' points left (west), 'r' points right (east), 'n' is an up arrow (north / ahead), 's' is a down arrow (south / back).
+// Boards 'n' and 's' take whichever shape comes next in the zig-zag (right, left, right...). Names are lettered at build time into a copy of the picture, so it costs nothing per frame.
+const W3SIGNS = {
+  square: { x: 5, z: 2, boards: [{ text: 'Grand Oak', board: 'n' }, { text: 'Bramble Cottage', board: 'l' }, { text: 'Wreath House', board: 'r' }, { text: 'Tree Houses', board: 'n' }, { text: 'Holly Berry Tunnel', board: 'r' }] },
+  terrace: { x: -3, z: 34, boards: [{ text: 'Grand Oak', board: 'n' }, { text: 'Holly Nook', board: 'l' }, { text: 'The Square', board: 's' }] }
+};
+const W3SIGNU = .0095, W3SIGNZ = 2;   // world units per picture pixel, and how many times finer the lettered copy is than the picture
+function w3SignImg(list) {   // list: [{ text, board }] top to bottom. Returns a canvas (with .hw = its height in world units) or null until the picture has loaded
+  const src = V.imgs && V.imgs.b_sign; if (!src || !src.width) return null;
+  const Z = W3SIGNZ, kx = 2.4, ky = 1.12, BY = 107, BH = 71, pitch = 94, capH = 28, baseY = 340, baseH = src.height - baseY, W = 440, X0 = W / 2, SH = X0 - 205.1, n = list.length, H = capH + 6 + n * pitch + baseH;
+  const cv = document.createElement('canvas'); cv.width = W * Z; cv.height = Math.ceil(H * Z); const c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.scale(Z, Z);
+  c.drawImage(src, 104, 0, 52, capH, X0 - 25.5, 0, 52, capH);   // the snowy top of the post, then the plain wood repeated down (turned over every other time so there is no seam)
+  for (let y = capH - 1, k = 0; y < H - baseH + 2; y += 70, k++) { c.save(); c.translate(0, k & 1 ? y + 70 : y); if (k & 1) c.scale(1, -1); c.drawImage(src, 107, 267, 45, 70, X0 - 22.5, 0, 45, 70); c.restore(); }
+  c.drawImage(src, 56, baseY, 150, baseH, X0 - 73.5, H - baseH, 150, baseH);   // the holly round the foot
+  const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 2147483629; return h + 1; };
+  list.forEach((b, i) => {
+    const top = capH + 6 + i * pitch, shape = b.board === 'l' || b.board === 'r' ? b.board : (i % 2 ? 'l' : 'r'), flip = shape === 'r';
+    c.save(); if (flip) { c.translate(X0, 0); c.scale(-1, 1); c.translate(-X0, 0); } c.translate(SH, top); c.scale(1, ky);   // one board picture, stretched along its grain to leave room for words, mirrored for the other direction
+    c.drawImage(src, 0, BY, 46, BH, 0, 0, 46.6, BH); c.drawImage(src, 46, BY, 54, BH, 46, 0, 54 * kx + .6, BH); c.drawImage(src, 100, BY, 76, BH, 46 + 54 * kx, 0, 76, BH);
+    c.restore();
+    if (!(i % 2)) w3SignHolly(c, X0 - 17, top + 12, hash(b.text) % 5);
+    w3SignWrite(c, b.text, b.board, shape, X0 + (flip ? 1 : -1) * (205.1 - 121), top + ky * 43, flip ? 1 : -1, hash(b.text + i), Z);
+  });
+  cv.hw = H * W3SIGNU; return cv;
+}
+function w3SignWrite(c, text, kind, shape, mx, my, dir, seed, Z) {   // hand-lettered, slightly uneven, cut into the wood; (mx,my) is the middle of the writing space, dir 1 when the board points right
+  const R = w3Rng(seed), hw = 67, tip = dir, arrow = kind === 'n' || kind === 's', room = arrow ? 2 * hw - 22 : 2 * hw, ang = dir * -.06, FONT = s => '700 ' + s + 'px Fraunces, Georgia, "Times New Roman", serif';
+  const wid = (s, t) => { c.font = FONT(s); return c.measureText(t).width + t.length * .5; };
+  let best = null;
+  const tryLines = ls => { let s = 40; for (const t of ls) s = Math.min(s, 40 * room / wid(40, t) * 1.12); s = Math.min(s, ls.length === 1 ? 30 : 22); const cond = ls.some(t => wid(s, t) > room) ? room / Math.max(...ls.map(t => wid(s, t))) : 1; return { ls, s, cond }; };
+  best = tryLines([text]); const sp = text.indexOf(' ');
+  if (sp > 0) { let bi = -1, bd = 1e9; for (let i = 0; i < text.length; i++) if (text[i] === ' ' && Math.abs(i - text.length / 2) < bd) { bd = Math.abs(i - text.length / 2); bi = i; } const two = tryLines([text.slice(0, bi), text.slice(bi + 1)]); if (two.s * two.cond > best.s * best.cond * 1.3) best = two; }
+  const { ls, s, cond } = best, lh = s * .96, x0 = arrow ? -tip * 11 : 0;
+  c.save(); c.translate(mx, my); c.rotate(ang); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.font = FONT(s);
+  const glyphs = [];
+  ls.forEach((t, li) => {
+    const wd = wid(s, t) * cond, y = (li - (ls.length - 1) / 2) * lh + s * .34; let x = x0 - wd / 2;
+    for (const ch of t) { const w = c.measureText(ch).width * cond + .5 * cond; glyphs.push({ ch, x: x + w / 2, y, w, r: (R() - .5) * .07, dy: (R() - .5) * 1.1, k: .97 + R() * .07, a: .84 + R() * .14 }); x += w; }
+  });
+  const put = (g, dx, dy, col, al) => { c.save(); const arc = -1.6 * (1 - (g.x / hw) * (g.x / hw)); c.translate(g.x + dx, g.y + g.dy + arc + dy); c.rotate(g.r + 3.2 * g.x / (hw * hw) * .6); c.scale(cond * g.k, g.k); c.globalAlpha = al; c.fillStyle = col; c.textAlign = 'center'; c.fillText(g.ch, 0, 0); c.restore(); };
+  for (const g of glyphs) put(g, .7, .9, 'rgba(255,232,186,1)', .5);   // a pale lip along the lower edge, like a groove
+  for (const g of glyphs) { put(g, 0, 0, 'rgb(48,26,12)', g.a); put(g, .35, -.25, 'rgb(70,38,16)', .55); }
+  if (arrow) {   // a carved arrow at the end the board points to
+    const ax = tip * (hw - 8), up = kind === 'n' ? 1 : -1, pth = (ox, oy, col, al) => { c.save(); c.translate(ax + ox, oy); c.scale(1, up); c.globalAlpha = al; c.fillStyle = col; c.beginPath(); c.moveTo(0, -11); c.lineTo(8, -1); c.lineTo(3, -2); c.lineTo(3.2, 10); c.lineTo(-3.2, 10.3); c.lineTo(-3, -2); c.lineTo(-8, -1); c.closePath(); c.fill(); c.restore(); };
+    pth(.7, .9, 'rgb(255,232,186)', .5); pth(0, 0, 'rgb(48,26,12)', .92);
+  }
+  c.restore();
+}
+const W3SG = {};
+function w3SignGet(key) {   // the lettered picture for a sign, made once the first time it is needed
+  let s = W3SG[key]; if (s) return s;
+  if (document.fonts && document.fonts.check && !document.fonts.check('700 20px Fraunces') && !W3SG.fw) { W3SG.fw = 1; document.fonts.load('700 20px Fraunces').then(() => { for (const k in W3SG) if (k !== 'fw') delete W3SG[k]; }, () => {}); }
+  s = w3SignImg(W3SIGNS[key].boards); if (s) W3SG[key] = s; return s;
+}
+function w3SignHolly(c, x, y, v) {   // a little sprig of holly and berries where the board meets the post
+  const R = w3Rng(v + 3); c.save(); c.translate(x, y);
+  for (let i = 0; i < 4; i++) { const a = -2.6 + i * 1.05 + (R() - .5) * .5, L = 9 + R() * 3; c.save(); c.rotate(a); c.translate(5, 0); c.fillStyle = i % 2 ? '#2d5527' : '#3d6b2e'; c.strokeStyle = '#1b3a1a'; c.lineWidth = .7; c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(L * .35, -4.4, L * .6, -1.8); c.lineTo(L * .8, -3); c.lineTo(L, 0); c.lineTo(L * .8, 3); c.lineTo(L * .6, 1.8); c.quadraticCurveTo(L * .35, 4.4, -3, 0); c.fill(); c.stroke(); c.strokeStyle = 'rgba(190,220,140,.55)'; c.beginPath(); c.moveTo(-1, 0); c.lineTo(L * .85, 0); c.stroke(); c.restore(); }
+  for (const [bx, by] of [[-2, -1.5], [2.2, 1], [-.4, 3]]) { c.fillStyle = '#a8141b'; c.strokeStyle = '#5c0a10'; c.lineWidth = .6; c.beginPath(); c.arc(bx, by, 2.6, 0, 7); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,200,190,.85)'; c.beginPath(); c.arc(bx - .8, by - .9, .8, 0, 7); c.fill(); }
+  c.restore();
+}
+
+// ── DOOR GLOW: only the places you can go into get the extra golden light ───────────────────────────────
+// W3DOORS is the ONE list of enterable doors (add Grand Oak here: x,z = where the building stands, h = height of the glow above the ground, r = glow radius, both in world units where the mouse is 1).
+// dx slides the glow sideways along the picture; more = [[dx, h, r], ...] smaller halos such as lit windows; pool = how far in front of the door the pool of light on the snow sits.
+const W3DOORS = [
+  { x: -17, z: 11, h: 1.1, r: 1.9, dx: 0, pool: 1.6, name: 'Bramble Cottage', more: [[-1.7, 1.6, 1.0], [1.7, 1.6, 1.0]] },
+  { x: 17, z: 9, h: 2.3, r: 2.6, dx: -.26, pool: 1.8, name: 'Wreath House' },
+  { x: 23, z: 15, h: 1.8, r: 2.5, dx: 0, pool: 1.8, name: 'Holly Berry Tunnel' },
+  { x: -14, z: 41, h: 2.0, r: 2.4, dx: .28, pool: 1.8, name: 'Holly Nook' },
+  { x: 0, z: 76, h: 4.6, r: 3.4, dx: .5, pool: 4.6, name: 'The Grand Oak', more: [[-2.7, 4.8, 1.2], [2.7, 4.8, 1.2]] }
+];
+function w3DoorGlow(c, d, depth) {   // a warm golden glow on the door, a soft pool on the snow in front of it and a few drifting sparkles; brighter when the mouse is close
+  const F = W3.F, vis = 1 - w3Ss(48, 68, depth); if (vis <= 0) return;
+  const m = V.m, near = 1 - w3Ss(3, 11, Math.hypot(m.x - d.x, m.y - d.z)), pul = .86 + .1 * Math.sin(V.t * 2.3 + d.x * .7) + .04 * Math.sin(V.t * 5.3 + d.z), I = vis * pul * (1 + .45 * near), gy = d.y == null ? w3Gy(d.x, d.z) : d.y;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  const pool = w3Cs(d.x, gy + .03, d.z - (d.pool || 1.6));
+  if (pool[2] > .5) { const sx = 400 + F * pool[0] / pool[2], sy = 225 - F * pool[1] / pool[2], rr = Math.max(2.9 * F / pool[2], 12); c.save(); c.translate(sx, sy); c.scale(1, .3); const g = c.createRadialGradient(0, 0, 1, 0, 0, rr); g.addColorStop(0, 'rgba(255,196,96,' + (.42 * I) + ')'); g.addColorStop(.55, 'rgba(255,168,64,' + (.16 * I) + ')'); g.addColorStop(1, 'rgba(255,160,50,0)'); c.fillStyle = g; c.fillRect(-rr, -rr, rr * 2, rr * 2); c.restore(); }
+  const spot = (dx, h, r, a, tall) => {
+    const q = w3Cs(d.x, gy + h, d.z); q[0] += dx; if (q[2] < .5) return; const sx = 400 + F * q[0] / q[2], sy = 225 - F * q[1] / q[2], rr = Math.max(r * F / q[2], 8);
+    c.save(); c.translate(sx, sy); c.scale(.82, tall); const g = c.createRadialGradient(0, 0, 1, 0, 0, rr); g.addColorStop(0, 'rgba(255,214,120,' + (.62 * a) + ')'); g.addColorStop(.45, 'rgba(255,176,64,' + (.28 * a) + ')'); g.addColorStop(1, 'rgba(255,150,40,0)'); c.fillStyle = g; c.fillRect(-rr, -rr, rr * 2, rr * 2); c.restore();
+  };
+  spot(d.dx || 0, d.h, d.r, I, 1.3);
+  if (d.more) for (const [dx, h, r] of d.more) spot(dx, h, r, I * .8, 1);
+  for (let k = 0; k < 6; k++) {   // sparkles rising and fading, each on its own slow loop
+    const ph = (V.t * .23 + k * .167 + d.x * .071) % 1, q = w3Cs(d.x, gy + .3 + ph * (d.h + 1.2), d.z - .4); q[0] += (d.dx || 0) + Math.sin(k * 2.3 + ph * 4.2) * d.r * .42; if (q[2] < .5) continue;
+    const sx = 400 + F * q[0] / q[2], sy = 225 - F * q[1] / q[2], a = Math.sin(ph * Math.PI) * .9 * Math.min(1, I), sz = (.9 + (k % 3) * .4) * clamp(F / q[2] / 14, .8, 2.2), tw = .6 + .4 * Math.sin(V.t * 7 + k * 3);
+    c.fillStyle = 'rgba(255,200,110,' + (a * .22) + ')'; c.beginPath(); c.arc(sx, sy, sz * 3, 0, 7); c.fill(); c.fillStyle = 'rgba(255,240,190,' + (a * tw) + ')'; c.beginPath(); c.arc(sx, sy, sz, 0, 7); c.fill();
+  }
+  c.restore();
+}
+const W3DIM = { cottage: [[100, 266, 66, 68], [372, 266, 66, 68]], trunk: [[235, 62, 100, 96]], tree: [[154, 112, 48, 64], [324, 102, 44, 60], [200, 310, 52, 66]] };   // the painted windows [x, y, w, h] on each picture
+function w3Dim(img) {   // a copy of a house picture with its painted-in window light put out, for houses that cannot be entered (they keep their lanterns)
+  const key = 'dim_' + img; if (W3SG[key]) return W3SG[key];
+  const src = V.imgs && V.imgs[img], rs = W3DIM[img.slice(2)]; if (!src || !src.width || !rs) return null;
+  const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; const c = cv.getContext('2d'); c.drawImage(src, 0, 0);
+  for (const [x, y, w, h] of rs) { const id = c.getImageData(x, y, w, h), d = id.data; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r > 165 && g > 120 && b < g * .82) { const t = clamp(((r + g) / 2 - 150) / 100, 0, 1); d[i] = 40 + 22 * t; d[i + 1] = 50 + 24 * t; d[i + 2] = 80 + 30 * t; } } c.putImageData(id, x, y); }
+  return W3SG[key] = cv;
+}
+// ── Adaptive quality: the village times itself and steps down (smaller ground picture, coarser marching, fewer far things, a lighter canvas) when frames run long, and creeps back up when there is plenty of room. Tier 0 is the full picture. ──
+//   nc/nr: ground picture size; mk: ground march step multiplier; dpr: highest canvas pixel density; rs: share of that density actually used (a lower tier draws on a smaller canvas that the screen stretches); ed: draw a hairline round steps and fence faces; sl: panorama slices; far: how far things are drawn (they fade out before it); fcut: how far steps and fence are drawn; sh: how far blob shadows are drawn; mip: draw far sprites from half-size copies
+const W3TIERS = [
+  { nc: 400, nr: 225, mk: 1, dpr: 2, rs: 1, ed: 1, sl: 16, far: 62, fcut: 60, sh: 99, mip: 0, fp: 1 },
+  { nc: 320, nr: 180, mk: 1.25, dpr: 1.5, rs: 1, ed: 1, sl: 12, far: 58, fcut: 52, sh: 45, mip: 1, fp: 1 },
+  { nc: 256, nr: 144, mk: 1.55, dpr: 1.25, rs: .8, ed: 0, sl: 8, far: 52, fcut: 42, sh: 28, mip: 1, fp: 1 },
+  { nc: 200, nr: 113, mk: 2, dpr: 1, rs: .65, ed: 0, sl: 6, far: 46, fcut: 34, sh: 18, mip: 1, fp: 0 }];
+const W3COST = [1, .66, .46, .32];   // roughly what a frame costs at each tier compared with tier 0 (used to guess whether stepping back up would hold)
+const W3Q = { tier: 0, ema: -1, gema: 16.7, bad: 0, good: 0, hold: 90, calm: 420, upAt: -999 };
+function w3QInit() {   // each time the village opens: start from where this device settled last time (phones start one step down), and ignore the first moments while things warm up
+  const Q = W3Q; let t = -1; try { t = parseInt(localStorage.getItem('mxc_q3'), 10); } catch (e) {}
+  if (!(t >= 0 && t <= 3)) t = window.matchMedia && matchMedia('(pointer:coarse)').matches ? 1 : 0;
+  Q.tier = t; Q.ema = -1; Q.gema = 16.7; Q.bad = 0; Q.good = 0; Q.hold = 90; Q.calm = 420; Q.upAt = -999;
+}
+function w3QSet(n, up) {
+  const Q = W3Q, old = Q.tier; if (n === old) return; Q.tier = n; Q.ema *= W3COST[n] / W3COST[old]; Q.gema = 16.7; Q.bad = 0; Q.good = 0; Q.hold = 45;
+  if (up) Q.upAt = V.t; else if (V.t - Q.upAt < 45) Q.calm = Math.min(Q.calm * 2, 7200);   // stepped down soon after stepping up: wait longer before trying again
+  try { localStorage.setItem('mxc_q3', String(n)); } catch (e) {}
+}
+function w3Gov(work, gap) {   // work: ms this frame took to draw; gap: ms since the last frame was due. Called once a frame outdoors.
+  const Q = W3Q; if (!V.out || V.fadeTo) return;
+  if (gap > 150 || work > 120) { if (Q.hold < 30) Q.hold = 30; return; }   // a hitch (a picture being painted, another tab) is not a verdict
+  if (Q.hold > 0) { Q.hold--; return; }
+  work = Math.min(work, 45);   // one long frame should not swing the average
+  if (Q.ema < 0) { Q.ema = work; Q.gema = gap || 16.7; } else { Q.ema += (work - Q.ema) * .06; Q.gema += ((gap || 16.7) - Q.gema) * .06; }
+  const t = Q.tier;
+  if (V.t - Q.upAt > 90) Q.calm = 420;
+  if (Q.ema > 14 || Q.gema > 42) { Q.good = 0; if (t < 3 && (Q.bad += 1) >= 20) w3QSet(t + 1, false); }
+  else { Q.bad = Q.bad > 0 ? Q.bad - 1 : 0; if (t > 0 && Q.ema * W3COST[t - 1] / W3COST[t] < 9.5 && Q.gema < 28) { if (++Q.good >= Q.calm) w3QSet(t - 1, true); } else Q.good = Q.good > 4 ? Q.good - 4 : 0; }
+}
 function w3Rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
 function w3Build() {
@@ -4491,14 +4633,15 @@ function w3Build() {
   for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) { try { sprMake(n, v); } catch (e) {} }
   const R = w3Rng(7), ro = (a, b) => a + (b - a) * R(), O = W3.objs, ci = W3.circ;
   const bld = (img, x, z, h, y, r) => { O.push({ k: 'img', img, x, z, y: w3Gy(x, z), h }); if (r) ci.push([x, z + 1, r]); };
-  bld('b_cottage', -17, 11, 5.4, 0, 2.7); bld('b_rootdoor', 17, 9, 5.8, 0, 2.9); bld('b_well', 0, 15, 3.5, 0, 1.5); bld('b_sign', 5, 2, 3.8, 0, .5);
+  bld('b_cottage', -17, 11, 5.4, 0, 2.7); bld('b_rootdoor', 17, 9, 5.8, 0, 2.9); bld('b_well', 0, 15, 3.5, 0, 1.5); for (const k in W3SIGNS) { const g = W3SIGNS[k]; bld('b_sign', g.x, g.z, 3.8, 0, .5); O[O.length - 1].sign = k; }
   O.push({ k: 'tunnel', x: 23, z: 15, y: 0, h: 5.6 }); ci.push([23, 16, 2.3]);
-  bld('b_trunk', -14, 41, 8.6, 2.4, 3.4); bld('b_tree', 11, 48, 11, 2.4, 3.6); bld('b_cottage', 19, 40, 5.4, 2.4, 2.7); bld('b_rootdoor', -19, 51, 5.8, 2.4, 2.9); bld('b_trunk', 3, 55, 9, 2.4, 3.4);
+  bld('b_trunk', -14, 41, 8.6, 2.4, 3.4); bld('b_tree', 11, 48, 11, 2.4, 3.6); bld('b_cottage', 19, 40, 5.4, 2.4, 2.7); bld('b_rootdoor', -19, 51, 5.8, 2.4, 2.9); bld('b_trunk', 3, 55, 9, 2.4, 3.4); bld('b_oak', 0, 76, 23, 2.4, 0);
+  for (const o of O) if (o.img === 'b_tree' || (o.img === 'b_cottage' && o.x === 19) || (o.img === 'b_trunk' && o.x === 3)) o.dim = 1;
   // lanterns
   for (const [x, z] of [[-9, 6], [9, 7], [-5, 16], [5, 17], [-2, 1], [4, 25], [-4, 25], [-8, 37], [8, 40], [0, 50], [15, 14], [-13, 16]]) { O.push({ k: 'spr', n: 'lantern', v: 0, x, z, y: w3Gy(x, z), h: 3.3, lamp: 1 }); W3.lamps.push([x, z, 1]); }
   for (const [x, z] of [[-17, 9.2], [17, 7.4], [23, 13], [-14, 39.5], [0, 15]]) W3.lamps.push([x, z, .9]);
   // forest all round, bushes and rocks along the edges
-  for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 63) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: w3T(x, z), h: ro(13, 20), flip: R() < .5 }); }
+  for (let i = 0; i < 110; i++) { const x = ro(-62, 62), z = ro(-26, 86); if (x > -31 && x < 31 && z > -9 && z < 84) continue; O.push({ k: 'spr', n: 'tree', v: (R() * 4) | 0, x, z, y: w3T(x, z), h: ro(13, 20), flip: R() < .5 }); }
   for (let i = 0; i < 70; i++) { const side = R(), x = side < .35 ? ro(-26, -22) : side < .7 ? ro(22, 26) : ro(-26, 26), z = side < .7 ? ro(-3, 26) : (R() < .5 ? ro(-4, -2) : ro(33, 57)); if (w3In(W3R.st, x, z)) continue; if (x > 20 && x < 26 && z > 12 && z < 19) continue; const n = R() < .5 ? 'holly' : R() < .5 ? 'hedge' : 'shrub'; O.push({ k: 'spr', n, v: (R() * 3) | 0, x, z, y: w3Gy(x, z), h: ro(1.5, 2.4), flip: R() < .5 }); ci.push([x, z, .7]); }
   for (let i = 0; i < 26; i++) { const x = ro(-24, 24), z = R() < .6 ? ro(0, 24) : ro(34, 56); if (w3In(W3R.st, x, z)) continue; const n = R() < .5 ? 'rock' : R() < .5 ? 'stump' : 'mush'; O.push({ k: 'spr', n, v: (R() * (n === 'rock' ? 3 : 2)) | 0, x, z, y: w3Gy(x, z), h: n === 'mush' ? .5 : n === 'stump' ? 1.1 : .9, flip: R() < .5 }); if (n !== 'mush') ci.push([x, z, .6]); }
   // the steps: each one is a block with a snowy top, a stone face and sides
@@ -4545,6 +4688,7 @@ function w3Build() {
   for (const [id, x, z] of [['maple', -7, 9], ['sorrel', 3, 17.5], ['fern', 9, 20], ['willow', 13, 11.5], ['pip', 11, 3.5]]) add(find(sq, h => h.id === id), x, z);
   add(find(tr, h => h.to === 'roomC'), -14, 40.5); for (const [id, x, z] of [['alder', 4, 45], ['mrsalder', 7, 46.5], ['nettle', -6, 38]]) add(find(tr, h => h.id === id), x, z);
   W3.hot = H.map(h => { h.label = h.label; return h; });
+  W3.hot.push({ k: 'door', to: 'hall', name: 'The Grand Oak', label: 'Go in', x: 0, y: 70.5 });
   W3.items = [['cone', -11, 3], ['cone', 7, -1], ['cone', 19, 3], ['cone', 14, 21], ['cone', -20, 20], ['cone', -3, 41], ['cone', 15, 52], ['stick', -22, 8], ['stick', 8, 12], ['stick', -8, 22], ['stick', 20, 22], ['stick', 6, 36], ['stick', -18, 46], ['stick', 22, 54]].map((a, i) => ({ k: a[0], x: a[1], y: a[2], i }));
   w3Ribs(); w3Bake();
   for (let i = 0; i < 60; i++) { const x = ro(-26, 26), z = R() < .7 ? ro(-3, 25) : ro(33, 57); if (w3In(W3R.st, x, z) || w3PathD(x, z) < 2) continue; if (W3FLAT.some(q => Math.hypot(x - q[0], z - q[1]) < q[2] * .8)) continue;  }
@@ -4567,7 +4711,7 @@ function w3Ribs() {   // the little paths: smoothed ribbons laid on the ground, 
 
 function w3Enter(id, at) {
   w3Build(); const P = VPLACES.square; V.place = 'square'; V.out = true; V.pl = P; V.target = null; V.act = null; V.npc = null; V.walkers = []; V.cam = null; V.prints = [];
-  V.poly = [[-27, -4], [27, -4], [27, 58], [-27, 58]]; V.hotc = W3.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y })); V.items = W3.items;
+  V.poly = [[-27, -4], [27, -4], [27, 72], [-27, 72]]; V.hotc = W3.hot.map(h => Object.assign(h, { cx: h.x, cy: h.y, lx: h.x, ly: h.y })); V.items = W3.items;
   const m = V.m; let x = 0, z = -1, hd = 0;
   if (V.back3) { const d = V.back3; x = d.x; z = d.z - 3.6; hd = Math.atan2(-d.x * .4, 12 - z); if (d.z > 30) { z = d.z - 3.6; hd = Math.atan2(-d.x * .3, 44 - z); } V.back3 = null; }
   m.x = x; m.y = z; m.hd = hd; m.yy = w3Gy(x, z); m.up = true; m.sp = 0; m.mv = false;
@@ -4583,8 +4727,9 @@ function w3Goal(m, T) {   // where to head for right now: straight at it, or rou
   if (lm === 2) return ax > 1.8 ? [0, 34.5, 0] : lt === 1 ? [T.x, T.y, 1] : [0, 24.6, 0];
   return lt === 2 ? [0, 33.6, 0] : [0, 24.6, 0];
 }
-const w3Ok = (x, z) => w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35);
+const w3Ok = (x, z) => (V && V.oak) ? oakOk(x, z) : (w3Walk(x, z) && !W3.circ.some(c => Math.hypot(x - c[0], z - c[1]) < c[2] + .35));
 function w3Move(dt) {
+  if (V.oak) { oakMove(dt); return; }
   dt = Math.max(0, Math.min(dt, .1)); const m = V.m; m.hd = m.hd || 0; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
   const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
   if (!turn && !fwd && V.target) {   // tap to walk: turn towards the spot (round things in the way, up and down the steps), then go
@@ -4624,19 +4769,50 @@ function w3Ray(sx, sy) {   // where a tap lands on the ground (marched along the
   for (let t = .4; t < 110; t += .5) { if (hit(t) < 0) { let lo = t - .5, hi = t; for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (hit(mid) < 0) hi = mid; else lo = mid; } return [C.x + dx * hi, C.z + dz * hi]; } }
   return null;
 }
-function w3Fog(col, d, a) { const f = clamp((d - 14) / 46, 0, 1) * (a == null ? 1 : a); return `rgb(${col[0] + (W3FOG[0] - col[0]) * f | 0},${col[1] + (W3FOG[1] - col[1]) * f | 0},${col[2] + (W3FOG[2] - col[2]) * f | 0})`; }
+function w3Fog(col, d, a, s) {   // s: optional brightness multiplier for the colour
+  const f = clamp((d - 14) / 46, 0, 1) * (a == null ? 1 : a), r = s == null ? col[0] : col[0] * s, g = s == null ? col[1] : col[1] * s, b = s == null ? col[2] : col[2] * s;
+  return `rgb(${r + (W3FOG[0] - r) * f | 0},${g + (W3FOG[1] - g) * f | 0},${b + (W3FOG[2] - b) * f | 0})`;
+}
+const W3QI = new Float64Array(48), W3QO = new Float64Array(96);   // scratch space for w3Quad (camera-space points in, clipped points out), so nothing is allocated per face
 function w3Quad(c, pts, fill, edge) {   // pts: world [x,y,z] x4; clipped against the near plane
-  let P = pts.map(p => w3Cs(p[0], p[1], p[2])); const near = .35, out = [];
-  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ina = a[2] >= near, inb = b[2] >= near; if (ina) out.push(a); if (ina !== inb) { const t = (near - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]); } }
-  if (out.length < 3) return false; const F = W3.F; c.beginPath(); for (let i = 0; i < out.length; i++) { const p = out[i], x = 400 + F * p[0] / p[2], y = 225 - F * p[1] / p[2]; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath();
+  const C = W3.cam, sn = Math.sin(C.yaw), cs = Math.cos(C.yaw), tp = W3.tp, near = .35, n = pts.length, I = W3QI, O = W3QO;
+  for (let i = 0; i < n; i++) { const p = pts[i], dx = p[0] - C.x, dz = p[2] - C.z, f = dx * sn + dz * cs; I[i * 3] = dx * cs - dz * sn; I[i * 3 + 1] = p[1] - C.y + f * tp; I[i * 3 + 2] = f; }
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const a = i * 3, b = (i + 1) % n * 3, ina = I[a + 2] >= near, inb = I[b + 2] >= near;
+    if (ina) { O[m * 3] = I[a]; O[m * 3 + 1] = I[a + 1]; O[m * 3 + 2] = I[a + 2]; m++; }
+    if (ina !== inb) { const t = (near - I[a + 2]) / (I[b + 2] - I[a + 2]); O[m * 3] = I[a] + (I[b] - I[a]) * t; O[m * 3 + 1] = I[a + 1] + (I[b + 1] - I[a + 1]) * t; O[m * 3 + 2] = near; m++; }
+  }
+  if (m < 3) return false; const F = W3.F; c.beginPath();
+  for (let i = 0; i < m; i++) { const d = O[i * 3 + 2], x = 400 + F * O[i * 3] / d, y = 225 - F * O[i * 3 + 1] / d; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath();
   c.fillStyle = fill; c.fill(); if (edge) { c.strokeStyle = fill; c.lineWidth = .9; c.stroke(); } return true;
 }
 function w3Light(x, z) { let w = 0; for (const l of W3.lamps) { const d = Math.hypot(x - l[0], z - l[1]); if (d < 9) { const t = 1 - d / 9; w += t * t * l[2]; } } return Math.min(1, w); }
 function w3PathD(x, z) { let best = 99; for (const P of W3PATH) for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)); if (d < best) best = d; } return best; }
 
 const W3PRE = []; for (const [n, k] of [['tree', 4], ['holly', 3], ['hedge', 3], ['shrub', 3], ['lantern', 1], ['rock', 3], ['stump', 2], ['mush', 2], ['sprig', 2]]) for (let v = 0; v < k; v++) W3PRE.push([n, v]);
-function w3Warm() { const j = W3PRE.shift(); if (!j) return; try { sprMake(j[0], j[1]); } catch (e) {} setTimeout(w3Warm, 90); }   // paint the village's sprites a little at a time while the home screen is showing
-window.addEventListener('load', () => setTimeout(w3Warm, 2500));
+// Finished village sprites are kept on the device (IndexedDB) after the first visit, so from then on they come back in a few milliseconds instead of being painted again (the four big trees take about a second each).
+// The saved copies are only trusted while the game's own code is unchanged (the key is a fingerprint of all the page's scripts).
+const SPRDB = {
+  key: null, dbp: null,
+  open() { return this.dbp || (this.dbp = new Promise((res, rej) => { try { const q = indexedDB.open('mxc_sprites', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } })); },
+  async load() {
+    try {
+      let h = 5381; for (const s of document.scripts) { const t = s.text; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; } this.key = 'v1:' + h;
+      const db = await this.open(), all = await new Promise((res, rej) => { const q = db.transaction('s').objectStore('s').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+      for (const r of all) { if (r.k !== this.key) continue; const L = SPR[r.n] || (SPR[r.n] = []); if (L[r.v]) continue; const bm = await createImageBitmap(r.blob); if (!L[r.v]) L[r.v] = { c: bm, ax: r.ax, ay: r.ay }; }
+    } catch (e) {}
+  },
+  save(n, v) {
+    const s = SPR[n] && SPR[n][v]; if (!this.key || !s || s.fb || !s.c.toBlob || (HER[n] && HER[n][v])) return;
+    s.c.toBlob(b => { if (b) this.open().then(db => db.transaction('s', 'readwrite').objectStore('s').put({ n, v, k: this.key, ax: s.ax, ay: s.ay, blob: b }, n + '|' + v)).catch(() => {}); }, 'image/png');
+  }
+};
+function w3Warm() {   // paint the village's sprites one at a time, only when the page has nothing else to do, while the home screen is showing
+  const j = W3PRE.shift(); if (!j) return; const had = SPR[j[0]] && SPR[j[0]][j[1]]; try { sprMake(j[0], j[1]); if (!had) SPRDB.save(j[0], j[1]); } catch (e) {}
+  if (window.requestIdleCallback) requestIdleCallback(w3Warm, { timeout: 1200 }); else setTimeout(w3Warm, 90);
+}
+window.addEventListener('load', () => setTimeout(() => SPRDB.load().then(w3Warm), 1200));
 const W3B = { x0: -72, z0: -30, n: .5, w: 288, h: 244 };
 function w3Bake() {   // the ground's heights, slope shading, lamp light and paths, worked out once on a fine grid
   const B = W3B, N = B.w * B.h, G = new Float32Array(N * 4), pd = new Float32Array(N).fill(99), R = 2.2;
@@ -4668,42 +4844,67 @@ function w3Tex() {   // the painted snow, in three sizes (the further away, the 
 }
 function w3Ground(c) {   // drawn column by column from near to far, like a landscape flight: every hill hides what is behind it, and there are no tiles
   const G = W3.G; if (!G) return;
-  const B = W3B, C = W3.cam, F = W3.F, tp = W3.tp, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), T = w3Tex(), gw = B.w, CY = C.y, TS = 6, FR = W3FOG[0], FG = W3FOG[1], FB = W3FOG[2];
-  if (!W3.gc) { W3.gc = document.createElement('canvas'); W3.gc.width = 400; W3.gc.height = 225; W3.gx = W3.gc.getContext('2d'); W3.gi = W3.gx.createImageData(400, 225); W3.g32 = new Uint32Array(W3.gi.data.buffer); }
-  const px = W3.g32; px.fill(0);
-  for (let i = 0; i < 400; i++) {
-    const xr = (i * 2 + 1 - 400) / F, dxw = xr * cy + sy, dzw = -xr * sy + cy;
-    let topI = 225, f = 1.2, yp = 0, pr = 0, pg = 0, pb = 0, pa = 0, have = false;
-    while (f < 78 && topI > 0) {
-      const x = C.x + dxw * f, z = C.z + dzw * f;
-      let gx = (x - B.x0) / B.n, gz = (z - B.z0) / B.n; if (gx < 0) gx = 0; else if (gx > gw - 1.001) gx = gw - 1.001; if (gz < 0) gz = 0; else if (gz > B.h - 1.001) gz = B.h - 1.001;
-      const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, k = (iz * gw + ix) * 4, k2 = k + gw * 4, w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
-      const h = G[k] * w00 + G[k + 4] * w10 + G[k2] * w01 + G[k2 + 4] * w11, ys = (225 - F * ((h - CY) / f + tp)) * .5, yi = Math.ceil(ys);
-      if (yi < topI) {
-        const sh = G[k + 1] * w00 + G[k + 5] * w10 + G[k2 + 1] * w01 + G[k2 + 5] * w11, wm = G[k + 2] * w00 + G[k + 6] * w10 + G[k2 + 2] * w01 + G[k2 + 6] * w11, pth = G[k + 3] * w00 + G[k + 7] * w10 + G[k2 + 3] * w01 + G[k2 + 7] * w11;
-        const M = f < 9 ? T.m[0] : f < 28 ? T.m[1] : T.m[2], tn = M.n, u = x / TS, v = z / TS, o = (((v - Math.floor(v)) * tn | 0) * tn + ((u - Math.floor(u)) * tn | 0)) * 3, td = M.d;
-        let r = td[o] * (1 - pth * .01) * sh, g = td[o + 1] * (1 - pth * .05) * sh, b = td[o + 2] * (1 - pth * .13) * sh;
-        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; r += (255 - r) * wm; g += (224 - g) * wm; b += (168 - b) * wm;
-        const ff = f < 14 ? 0 : f > 60 ? 1 : (f - 14) / 46; r += (FR - r) * ff; g += (FG - g) * ff; b += (FB - b) * ff; const a = 255 - ff * 150;
-        if (!have) { have = true; pr = r; pg = g; pb = b; pa = a; yp = Math.max(ys + 1, 225); }
-        const y0 = yi < 0 ? 0 : yi, span = yp - ys || 1;
-        for (let y = y0; y < topI; y++) { const t = (y - ys) / span, q = t < 0 ? 0 : t > 1 ? 1 : t; px[y * 400 + i] = ((a + (pa - a) * q) << 24) | ((b + (pb - b) * q) << 16) | ((g + (pg - g) * q) << 8) | (r + (pr - r) * q); }
-        topI = y0; pr = r; pg = g; pb = b; pa = a; yp = ys;
+  const Q = W3TIERS[W3Q.tier], NC = Q.nc, NR = Q.nr, B = W3B, C = W3.cam, F = W3.F, tp = W3.tp, T = w3Tex();
+  if (!W3.gc || W3.gc.width !== NC) { W3.gc = document.createElement('canvas'); W3.gc.width = NC; W3.gc.height = NR; W3.gx = W3.gc.getContext('2d', { willReadFrequently: true }); W3.gi = W3.gx.createImageData(NC, NR); W3.g32 = new Uint32Array(W3.gi.data.buffer); W3.gk = null; }
+  const K = W3.gk || (W3.gk = { x: 0, y: 0, z: 0, w: 0, T: null, ok: false });
+  // the ground only depends on where the camera is: when it has not moved (standing still, reading a speech) the last picture is simply drawn again
+  if (!(K.ok && K.T === T && Math.abs(K.x - C.x) < 5e-4 && Math.abs(K.y - C.y) < 5e-4 && Math.abs(K.z - C.z) < 5e-4 && Math.abs(K.w - C.yaw) < 2e-4)) {
+    K.ok = true; K.x = C.x; K.y = C.y; K.z = C.z; K.w = C.yaw; K.T = T;
+    const sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), gw = B.w, CY = C.y, TS = 6, FR = W3FOG[0], FG = W3FOG[1], FB = W3FOG[2], TM = T.m;
+    // the distances marched along every ray are the same for every column, so they (and what depends only on them: 1/f, texture size, fog) are worked out once
+    const st = W3.st && W3.st.mk === Q.mk ? W3.st : (W3.st = w3Steps(Q.mk)), SF = st.f, SI = st.inv, SM = st.mip, SG = st.ff, SA = st.af, NS = SF.length;
+    const ysc = NR / 450, yb = (225 - F * tp) * ysc, fy = F * ysc, sx = 800 / NC, px = W3.g32; px.fill(0);
+    for (let i = 0; i < NC; i++) {
+      const xr = ((i + .5) * sx - 400) / F, dxw = xr * cy + sy, dzw = -xr * sy + cy;
+      let topI = NR, yp = 0, pr = 0, pg = 0, pb = 0, pa = 0, have = false, pf = 99, pu = 0, pv = 0, pm1 = 0, pm2 = 0, pm3 = 0, pwm = 0;
+      for (let s = 0; s < NS && topI > 0; s++) {
+        const f = SF[s], x = C.x + dxw * f, z = C.z + dzw * f;
+        let gx = (x - B.x0) / B.n, gz = (z - B.z0) / B.n; if (gx < 0) gx = 0; else if (gx > gw - 1.001) gx = gw - 1.001; if (gz < 0) gz = 0; else if (gz > B.h - 1.001) gz = B.h - 1.001;
+        const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, k = (iz * gw + ix) * 4, k2 = k + gw * 4, w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
+        const h = G[k] * w00 + G[k + 4] * w10 + G[k2] * w01 + G[k2 + 4] * w11, ys = yb - fy * (h - CY) * SI[s], yi = Math.ceil(ys);
+        if (yi < topI) {
+          const sh = G[k + 1] * w00 + G[k + 5] * w10 + G[k2 + 1] * w01 + G[k2 + 5] * w11, wm = G[k + 2] * w00 + G[k + 6] * w10 + G[k2 + 2] * w01 + G[k2 + 6] * w11, pth = G[k + 3] * w00 + G[k + 7] * w10 + G[k2 + 3] * w01 + G[k2 + 7] * w11;
+          const M = TM[SM[s]], tn = M.n, u = x / TS, v = z / TS, o = (((v - Math.floor(v)) * tn | 0) * tn + ((u - Math.floor(u)) * tn | 0)) * 3, td = M.d;
+          const m1 = (1 - pth * .01) * sh, m2 = (1 - pth * .05) * sh, m3 = (1 - pth * .13) * sh;
+          let r = td[o] * m1, g = td[o + 1] * m2, b = td[o + 2] * m3;
+          if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; r += (255 - r) * wm; g += (224 - g) * wm; b += (168 - b) * wm;
+          const ff = SG[s]; r += (FR - r) * ff; g += (FG - g) * ff; b += (FB - b) * ff; const a = (255 - ff * 150) * SA[s];
+          if (!have) { have = true; pr = r; pg = g; pb = b; pa = a; yp = Math.max(ys + 1, NR); }
+          const y0 = yi < 0 ? 0 : yi, span = yp - ys || 1;
+          if (f < 4.5 && pf < 4.5) {   // close to the camera one step covers several screen rows: give every row its own bit of the painted snow (they used to share one colour, which is what streaked the snow)
+            for (let y = y0; y < topI; y++) {
+              const t = (y - ys) / span, q = t < 0 ? 0 : t > 1 ? 1 : t, uu = u + (pu - u) * q, vv = v + (pv - v) * q, oo = (((vv - Math.floor(vv)) * tn | 0) * tn + ((uu - Math.floor(uu)) * tn | 0)) * 3, w = wm + (pwm - wm) * q;
+              let rr = td[oo] * (m1 + (pm1 - m1) * q), gg = td[oo + 1] * (m2 + (pm2 - m2) * q), bb = td[oo + 2] * (m3 + (pm3 - m3) * q);
+              if (rr > 255) rr = 255; if (gg > 255) gg = 255; if (bb > 255) bb = 255; rr += (255 - rr) * w; gg += (224 - gg) * w; bb += (168 - bb) * w;
+              px[y * NC + i] = 0xFF000000 | (bb << 16) | (gg << 8) | rr;
+            }
+          } else for (let y = y0; y < topI; y++) { const t = (y - ys) / span, q = t < 0 ? 0 : t > 1 ? 1 : t; px[y * NC + i] = ((a + (pa - a) * q) << 24) | ((b + (pb - b) * q) << 16) | ((g + (pg - g) * q) << 8) | (r + (pr - r) * q); }
+          topI = y0; pr = r; pg = g; pb = b; pa = a; yp = ys; pf = f; pu = u; pv = v; pm1 = m1; pm2 = m2; pm3 = m3; pwm = wm;
+        }
       }
-      f += Math.max(.08, f * f * .0018);
     }
+    W3.gx.putImageData(W3.gi, 0, 0);
   }
-  W3.gx.putImageData(W3.gi, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(W3.gc, 0, 0, 800, 450);
+  c.imageSmoothingEnabled = true; c.drawImage(W3.gc, 0, 0, 800, 450);
+}
+function w3Steps(mk) {   // how far along each ray the ground is sampled (finer near the camera), with the per-distance values the column loop needs
+  const f = [], inv = [], mip = [], ff = [], af = [];
+  for (let d = 1.2; d < 480; d += Math.max(.08 * mk, d * d * .0018 * mk)) { f.push(d); inv.push(1 / d); mip.push(d < 9 ? 0 : d < 28 ? 1 : 2); ff.push(d < 14 ? 0 : d > 60 ? 1 : (d - 14) / 46); af.push(d > 60 ? Math.max(0, 1 - (d - 60) / 420) : 1); }   // the snow runs on to the horizon and fades out there, so it does not stop in a hard line
+  return { mk, f: Float64Array.from(f), inv: Float64Array.from(inv), mip: Uint8Array.from(mip), ff: Float64Array.from(ff), af: Float64Array.from(af) };
 }
 function w3Pano(c, hy) {   // a painted forest all round (one picture covers a full turn, mirrored so it never has a seam)
   const im = V.imgs && V.imgs.f_pano; if (!im || !im.complete || !im.width) { c.fillStyle = `rgb(${W3FOG})`; c.fillRect(0, Math.max(0, hy), 800, 450); return; }
-  const C = W3.cam, F = W3.F, W = im.width, H = im.height, PH = .70, S = 16, sw = 800 / S, TURN = 2 * Math.PI, vis = 2 * Math.atan(400 / F), sl = vis / S, scale = 800 / (W * vis / TURN), top = hy - PH * H * scale;
-  for (let k = 0; k < S; k++) {
-    const a = C.yaw + Math.atan((k * sw + sw / 2 - 400) / F); let p = (a / TURN) % 2; if (p < 0) p += 2; const rev = p > 1, s0 = rev ? 2 - p : p, sx = (s0 - sl / TURN / 2) * W, sW = W * sl / TURN;
-    c.save(); c.beginPath(); c.rect(k * sw, 0, sw + .6, 450); c.clip();
-    if (rev) { c.translate(k * sw + sw / 2, 0); c.scale(-1, 1); c.drawImage(im, sx, 0, sW, H, -sw / 2 - .3, top, sw + .6, H * scale); }
-    else c.drawImage(im, sx, 0, sW, H, k * sw - .3, top, sw + .6, H * scale);
-    c.restore();
+  const C = W3.cam, F = W3.F, W = im.width, H = im.height, PH = .70, S = W3TIERS[W3Q.tier].sl * 2, sw = 800 / S, TURN = 2 * Math.PI, vis = 2 * Math.atan(400 / F), scale = 800 / (W * vis / TURN), top = hy - PH * H * scale;
+  let mi = W3.panoM; if (!mi || mi.src !== im) { const m = document.createElement('canvas'); m.width = W; m.height = H; const x = m.getContext('2d'); x.translate(W, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); mi = W3.panoM = { src: im, c: m }; }   // a mirrored copy, made once, so the mirrored half of the turn is a plain draw too
+  for (let k = 0; k < S; k++) {   // each strip takes exactly the slice of the picture that lies between its own two edges, so neighbours meet without a jump, and a strip the picture folds inside is cut in two so nothing is left bare
+    const pa = (C.yaw + Math.atan((k * sw - 400) / F)) / TURN, pb = (C.yaw + Math.atan(((k + 1) * sw - 400) / F)) / TURN;
+    for (let p0 = pa; p0 < pb - 1e-9;) {
+      const n = Math.floor(p0 + 1e-9), p1 = Math.min(pb, n + 1), rev = (n % 2 + 2) % 2 === 1, xa = p0 === pa ? k * sw : 400 + F * Math.tan(p0 * TURN - C.yaw), xb = p1 === pb ? (k + 1) * sw : 400 + F * Math.tan(p1 * TURN - C.yaw);
+      const s0 = rev ? n + 1 - p1 : p0 - n, s1 = rev ? n + 1 - p0 : p1 - n, wd = xb - xa + .6;
+      if (rev) c.drawImage(mi.c, W - s1 * W, 0, (s1 - s0) * W, H, xa - .3, top, wd, H * scale);
+      else c.drawImage(im, s0 * W, 0, (s1 - s0) * W, H, xa - .3, top, wd, H * scale);
+      p0 = p1;
+    }
   }
 }
 function w3FaceImg(c, f, d) {   // a painted picture laid on a flat face, in strips so it keeps its perspective
@@ -4719,31 +4920,87 @@ function w3FaceImg(c, f, d) {   // a painted picture laid on a flat face, in str
   const fg = clamp((d - 14) / 46, 0, 1); w3Quad(c, f.pts, `rgba(${W3FOG[0]},${W3FOG[1]},${W3FOG[2]},${.1 + fg * .85})`, false);
 }
 function w3Draw(c) {
-  const C = W3.cam, F = W3.F, hy = 225 - F * W3.tp;
-  let g = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); c.fillStyle = g; c.fillRect(0, 0, 800, 450);
+  const C = W3.cam, F = W3.F, hy = 225 - F * W3.tp, Q = W3TIERS[W3Q.tier], sn = Math.sin(C.yaw), cs = Math.cos(C.yaw), tp = W3.tp;
+  W3.far = Q.far; W3.shd = Q.sh; W3.mb = 1;
+  let g = W3.sky; if (!g) { g = W3.sky = c.createLinearGradient(0, 0, 0, Math.max(40, hy + 20)); g.addColorStop(0, '#1C2552'); g.addColorStop(.7, '#5A5C98'); g.addColorStop(1, '#A58DB4'); }   // the gradients never change, so they are made once
+  c.fillStyle = g; c.fillRect(0, 0, 800, 450);
   w3Pano(c, hy); w3Ground(c);
-  for (const f of V.prints || []) { const age = V.t - f.t; if (age > 24) continue; const gy = w3Gy(f.x, f.z), pp = w3Cs(f.x + Math.cos(f.a) * f.s * .16, gy + .03, f.z - Math.sin(f.a) * f.s * .16); if (pp[2] < .6 || pp[2] > 30) continue; const rw = .13 * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = `rgba(120,135,180,${.34 * (1 - age / 24)})`; c.beginPath(); c.ellipse(X, Y, rw, rw * .36, 0, 0, 7); c.fill(); }
+  for (const f of Q.fp ? V.prints || [] : []) { const age = V.t - f.t; if (age > 24) continue; const gy = f.gy == null ? (f.gy = w3Gy(f.x, f.z)) : f.gy, pp = w3Cs(f.x + Math.cos(f.a) * f.s * .16, gy + .03, f.z - Math.sin(f.a) * f.s * .16); if (pp[2] < .6 || pp[2] > 30) continue; const rw = .13 * F / pp[2], X = 400 + F * pp[0] / pp[2], Y = 225 - F * pp[1] / pp[2]; c.fillStyle = `rgba(120,135,180,${.34 * (1 - age / 24)})`; c.beginPath(); c.ellipse(X, Y, rw, rw * .36, 0, 0, 7); c.fill(); }
   // everything that stands up, far to near
-  const L = [];
-  const add = (zz, f) => L.push([zz, f]);
-  for (const o of W3.objs) { const p = w3Cs(o.x, o.y, o.z); if (p[2] < .7 || p[2] > 70) continue; const sx = 400 + F * p[0] / p[2]; if (Math.abs(sx - 400) > 420 + F * o.h * .9 / p[2]) continue; add(p[2], () => w3Obj(c, o, p)); }
-  for (const f of W3.faces) { const nx = f.n[0], nz = f.n[2], vis = f.n[1] ? C.y > f.cy : (C.x - f.cx) * nx + (C.z - f.cz) * nz > 0; if (!vis) continue; const p = w3Cs(f.cx, f.cy, f.cz); if (p[2] < .4 || p[2] > 60) continue; add(p[2] - (f.n[1] ? .02 : 0), () => { const sh = f.n[1] ? 1 : .9; w3Quad(c, f.pts, w3Fog(f.col.map(v => v * sh), p[2]), true); if (f.img) w3FaceImg(c, f, p[2]); }); }
-  for (const it of V.items) { if (it.got) continue; const gy = w3Gy(it.x, it.y), p = w3Cs(it.x, gy, it.y); if (p[2] < .7 || p[2] > 40) continue; add(p[2], () => w3Item(c, it, gy)); }
-  { const m = V.m, p = w3Cs(m.x, m.yy, m.y); add(p[2], () => w3Mouse(c)); }
-  L.sort((a, b) => b[0] - a[0]); for (const [, f] of L) f();
+  // (list entries are re-used from one frame to the next, and the camera sums are done in place, so no arrays or closures are made per object)
+  const L = W3.L || (W3.L = []), pool = W3.pool || (W3.pool = []); L.length = 0; let n = 0;
+  const rec = (z, t, o) => { const e = pool[n] || (pool[n] = { z: 0, t: 0, o: null, g: 0, p: [0, 0, 0] }); n++; e.z = z; e.t = t; e.o = o; L.push(e); return e; };
+  const far = Q.far, ffar = Q.fcut;
+  for (const o of W3.objs) { const dx = o.x - C.x, dz = o.z - C.z, f = dx * sn + dz * cs; if (f < .7 || f > (o.k === 'tunnel' ? 70 : o.k === 'img' ? 62 : far)) continue; const r = dx * cs - dz * sn; if (Math.abs(F * r / f) > 420 + F * o.h * .9 / f) continue; const e = rec(f, 0, o), p = e.p; p[0] = r; p[1] = o.y - C.y + f * tp; p[2] = f; }
+  for (const f of W3.faces) { const nx = f.n[0], nz = f.n[2], vis = f.n[1] ? C.y > f.cy : (C.x - f.cx) * nx + (C.z - f.cz) * nz > 0; if (!vis) continue; const dx = f.cx - C.x, dz = f.cz - C.z, d = dx * sn + dz * cs; if (d < .4 || d > ffar) continue; const e = rec(d - (f.n[1] ? .02 : 0), 1, f), p = e.p; p[0] = dx * cs - dz * sn; p[1] = f.cy - C.y + d * tp; p[2] = d; }
+  for (const it of V.items) { if (it.got) continue; const gy = it.gy == null ? (it.gy = w3Gy(it.x, it.y)) : it.gy, dx = it.x - C.x, dz = it.y - C.z, f = dx * sn + dz * cs; if (f < .7 || f > 40) continue; rec(f, 2, it).g = gy; }
+  for (const d of W3DOORS) { const dx = d.x - C.x, dz = d.z - C.z, f = dx * sn + dz * cs; if (f < .7 || f > 68 || Math.abs(F * (dx * cs - dz * sn) / f) > 460 + F * 6 / f) continue; rec(f - .03, 4, d); }   // the golden glow on each door you can go in, just in front of its building
+  { const m = V.m, dx = m.x - C.x, dz = m.y - C.z; rec(dx * sn + dz * cs, 3, m); }
+  L.sort(w3ByZ);
+  for (let i = 0; i < n; i++) { const e = L[i]; if (e.t === 0) w3Obj(c, e.o, e.p); else if (e.t === 1) w3FaceDraw(c, e.o, e.p[2]); else if (e.t === 2) w3Item(c, e.o, e.g); else if (e.t === 4) w3DoorGlow(c, e.o, e.z + .03); else w3Mouse(c); }
   // dusk haze near the horizon
-  g = c.createLinearGradient(0, hy - 30, 0, hy + 90); g.addColorStop(0, 'rgba(120,110,170,0)'); g.addColorStop(.35, 'rgba(120,110,170,.22)'); g.addColorStop(1, 'rgba(43,56,104,0)'); c.fillStyle = g; c.fillRect(0, hy - 30, 800, 120);
+  g = W3.haze; if (!g) { g = W3.haze = c.createLinearGradient(0, hy - 30, 0, hy + 90); g.addColorStop(0, 'rgba(120,110,170,0)'); g.addColorStop(.35, 'rgba(120,110,170,.22)'); g.addColorStop(1, 'rgba(43,56,104,0)'); }
+  c.fillStyle = g; c.fillRect(0, hy - 30, 800, 120);
+}
+const w3ByZ = (a, b) => b.z - a.z;
+function w3FaceDraw(c, f, d) {   // one step, fence or wall face (its flat colour only changes with distance, so near ones keep their colour string)
+  const sh = f.n[1] ? 1 : .9; let fs;
+  if (d <= 14) fs = f.fs || (f.fs = w3Fog(f.col, d, null, sh)); else fs = w3Fog(f.col, d, null, sh);
+  w3Quad(c, f.pts, fs, W3TIERS[W3Q.tier].ed); if (f.img) w3FaceImg(c, f, d);
 }
 function w3Spr(c, sp, p, Hh, flip, alpha) {
   const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], k = Hh * F / p[2] / sp.ay; if (k <= 0) return null;
-  c.save(); c.globalAlpha = alpha == null ? 1 : alpha; c.translate(sx, sy); if (flip) c.scale(-1, 1); c.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.c.width * k, sp.c.height * k); c.restore(); return [sx, sy, k];
+  const a = alpha == null ? 1 : alpha, src = k < .5 && W3TIERS[W3Q.tier].mip ? w3Mip(sp, k) : sp.c, w = sp.c.width * k, h = sp.c.height * k;   // far away the big pictures are drawn from smaller copies
+  if (a !== 1) c.globalAlpha = a;
+  if (flip) { c.save(); c.translate(sx, sy); c.scale(-1, 1); c.drawImage(src, -sp.ax * k, -sp.ay * k, w, h); c.restore(); } else c.drawImage(src, sx - sp.ax * k, sy - sp.ay * k, w, h);   // (no save/restore needed when it is not flipped)
+  if (a !== 1) c.globalAlpha = 1; const r = W3SR; r[0] = sx; r[1] = sy; r[2] = k; return r;
 }
-function w3Shadow(c, p, rad, a) { if (p[2] < .3) return; const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = rad * F / p[2]; c.fillStyle = `rgba(30,30,70,${a || .28})`; c.beginPath(); c.ellipse(sx, sy, r, r * .3, 0, 0, 7); c.fill(); }
+const W3SR = [0, 0, 0];
+function w3Mip(sp, k) {   // the picture halved again and again (made the first time it is wanted, one per frame at most), so a tall tree 6 times smaller than its painting is not squashed from the full size every frame
+  let l = Math.min(3, Math.floor(-Math.log2(k))); if (l < 1) return sp.c; const M = sp.c.mm || (sp.c.mm = []);
+  if (!M[l] && W3.mb) { W3.mb = 0; const prev = M[l - 1] || sp.c, m = document.createElement('canvas'); m.width = Math.max(1, Math.round(sp.c.width / (1 << l))); m.height = Math.max(1, Math.round(sp.c.height / (1 << l))); const x = m.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(prev, 0, 0, m.width, m.height); M[l] = m; }
+  while (l > 0 && !M[l]) l--; return l ? M[l] : sp.c;
+}
+function w3Tree(c, o, sp, fade) {   // a tree is two upright pictures crossed at the trunk and fixed in the world: as you walk past, the one facing you takes over from the other, so it stays planted instead of turning to face you
+  const F = W3.F, C = W3.cam, tp = W3.tp, u = o.h / sp.ay, W = sp.c.width, H = sp.c.height, sy = Math.sin(C.yaw), cy = Math.cos(C.yaw), ax = sp.ax;
+  const dx = o.x - C.x, dz = o.z - C.z, dd = Math.hypot(dx, dz) || 1, r0 = dx * cy - dz * sy, f0 = dx * sy + dz * cy;
+  if (o.rot == null) o.rot = (Math.abs(Math.sin(o.x * 12.9898 + o.z * 78.233) * 43758.5453) % 1) * Math.PI;
+  const pl = [];
+  for (let q = 0; q < 2; q++) { const th = o.rot + q * Math.PI / 2, ex = Math.cos(th), ez = Math.sin(th); pl.push([Math.abs(-ez * dx + ex * dz) / dd, ex, ez, q]); }
+  if (pl[0][0] > pl[1][0]) pl.reverse();   // the one most side-on goes first, the one facing you on top
+  for (const [face, ex, ez, q] of pl) {
+    const al = fade * w3Ss(.1, .65, face); if (al < .01) continue;
+    const r1 = ex * cy - ez * sy, f1 = ex * sy + ez * cy, cr = r1 * f0 - r0 * f1, mir = ((o.flip ? 1 : 0) ^ q) ? -1 : 1, g = mir * (cr > 0 ? 1 : -1) * u, R = r1 * g, Z = f1 * g;   // sprite column ax + t sits g * t along the picture: R sideways, Z deeper
+    let tL = -ax, tR = W - ax;   // the part in front of the camera
+    if (Z > 1e-6) tL = Math.max(tL, (.4 - f0) / Z); else if (Z < -1e-6) tR = Math.min(tR, (.4 - f0) / Z); else if (f0 < .4) continue;
+    if (tR - tL < 1) continue;
+    const X = t => 400 + F * (r0 + R * t) / (f0 + Z * t), xa = X(tL), xb = X(tR);
+    if (Math.max(xa, xb) < -10 || Math.min(xa, xb) > 810) continue;
+    const tAt = x => { const xi = (x - 400) / F, den = R - xi * Z; return Math.abs(den) < 1e-9 ? null : (xi * f0 - r0) / den; };   // keep to the part that lands on the screen
+    if (Math.min(xa, xb) < -10) { const t = tAt(-10); if (t != null && t > tL && t < tR) { if (xa < xb) tL = t; else tR = t; } }
+    if (Math.max(xa, xb) > 810) { const t = tAt(810); if (t != null && t > tL && t < tR) { if (xa > xb) tL = t; else tR = t; } }
+    const fa = f0 + Z * tL, fb = f0 + Z * tR, N = clamp(Math.ceil((Math.max(fa, fb) / Math.min(fa, fb) - 1) * 14), 1, 18);
+    c.save(); c.globalAlpha = al;
+    let tp0 = tL, xp = Math.round(X(tL));
+    for (let j = 1; j <= N; j++) {
+      const tn = j === N ? tR : tL + (tR - tL) * j / N, xn = Math.round(X(tn)); if (xn === xp) continue;   // whole pixel edges, so the strips meet with no hairline between them
+      const dt = tn - tp0, a = (xn - xp) / dt, k = F * u / (f0 + Z * (tp0 + tn) / 2), y0 = 225 - F * ((o.y - C.y) / (f0 + Z * tp0) + tp), y1 = 225 - F * ((o.y - C.y) / (f0 + Z * tn) + tp), b = (y1 - y0) / dt;
+      const cs = ax + tp0; c.save(); c.transform(a, b, 0, k, xp - cs * a, y0 - cs * b - sp.ay * k); c.drawImage(sp.c, cs, 0, dt, H, cs, 0, dt, H); c.restore();
+      tp0 = tn; xp = xn;
+    }
+    c.restore();
+  }
+}
+function w3Soft(c, sx, sy, rx, ry, a) {   // a shadow with soft edges (a hard-edged oval on the snow reads as a stray curved line)
+  const s = W3.shdc || (W3.shdc = (() => { const k = document.createElement('canvas'); k.width = k.height = 64; const x = k.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(30,30,70,1)'); g.addColorStop(.5, 'rgba(30,30,70,.8)'); g.addColorStop(1, 'rgba(30,30,70,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return k; })());
+  c.globalAlpha = a; c.drawImage(s, sx - rx, sy - ry, rx * 2, ry * 2); c.globalAlpha = 1;
+}
+function w3Shadow(c, p, rad, a) { if (p[2] < .3 || p[2] > W3.shd) return; const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = rad * F / p[2] * 1.1; w3Soft(c, sx, sy, r, r * .3, a || .28); }
 function w3Obj(c, o, p) {
-  const F = W3.F, fade = clamp((62 - p[2]) / 18, 0, 1);
-  if (o.k === 'img') { const im = V.imgs && V.imgs[o.img]; if (!im) return; w3Shadow(c, p, o.h * .5, .22); const w = o.h * im.width / im.height; w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, p, o.h, false, fade); }
+  const F = W3.F, fade = clamp(((o.k === 'img' ? 62 : W3.far) - p[2]) / 18, 0, 1);   // the houses and trees you head for stay visible at every quality; the little things further out fade first
+  if (o.k === 'img') { const sg = o.sign && w3SignGet(o.sign), im = sg || (o.dim && w3Dim(o.img)) || (V.imgs && V.imgs[o.img]); if (!im) return; w3Shadow(c, p, sg ? .9 : Math.min(o.h * .5, o.h * im.width / im.height * .42, 6.5), .22); w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, p, sg ? sg.hw : o.h, false, fade); }
   else if (o.k === 'tunnel') { const a = V.imgs && V.imgs.f_rootarch, t = V.imgs && V.imgs.f_tunnelin; if (!a) return; const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], k = o.h * F / p[2] / a.height; if (t) c.drawImage(t, sx - t.width * k * .26, sy - t.height * k * .62, t.width * k * .5, t.height * k * .6); w3Spr(c, { c: a, ax: a.width / 2, ay: a.height }, p, o.h, false, fade); c.save(); c.globalCompositeOperation = 'lighter'; const r = a.width * k * .45, gl = c.createRadialGradient(sx, sy - o.h * F / p[2] * .3, 4, sx, sy - o.h * F / p[2] * .3, r); gl.addColorStop(0, 'rgba(255,190,90,' + (.2 + .05 * Math.sin(V.t * 3)) + ')'); gl.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = gl; c.fillRect(sx - r, sy - r * 2, r * 2, r * 2); c.restore(); }
-  else if (o.k === 'spr') { const S = SPR[o.n], sp = S && S[o.v % S.length]; if (!sp) return; if (o.n !== 'tree' && o.n !== 'lantern') w3Shadow(c, p, o.h * .35, .18); const r = w3Spr(c, sp, p, o.h, o.flip, fade);
+  else if (o.k === 'spr') { const S = SPR[o.n], sp = S && S[o.v % S.length]; if (!sp) return; if (o.n === 'tree') return w3Tree(c, o, sp, fade); if (o.n !== 'tree' && o.n !== 'lantern') w3Shadow(c, p, o.h * .35, .18); const r = w3Spr(c, sp, p, o.h, o.flip, fade);
     if (o.lamp && r) { const gx = r[0] + (o.flip ? -1 : 1) * 34 * r[2], gy = r[1] - 124 * r[2], rad = 120 * r[2] * (1 + Math.sin(V.t * 9 + o.x) * .05); c.save(); c.globalCompositeOperation = 'lighter'; const gl = c.createRadialGradient(gx, gy, 2, gx, gy, rad); gl.addColorStop(0, 'rgba(255,214,130,.85)'); gl.addColorStop(1, 'rgba(255,214,130,0)'); c.fillStyle = gl; c.fillRect(gx - rad, gy - rad, rad * 2, rad * 2); c.restore(); } }
   else if (o.k === 'drift') { if (p[2] < .5) return; const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = o.r * F / p[2]; c.fillStyle = w3Fog([196, 207, 236], p[2]); c.beginPath(); c.ellipse(sx, sy, r, r * .26, 0, 0, Math.PI); c.fill(); c.fillStyle = w3Fog([240, 245, 255], p[2]); c.beginPath(); c.ellipse(sx, sy, r, r * .34, 0, Math.PI, 2 * Math.PI); c.fill(); }
   else if (o.k === 'npc') { const im = V.imgs && V.imgs[o.img]; if (!im) return; w3Shadow(c, p, .5, .3); const bob = Math.sin(V.t * 1.7 + o.ph) * .02, q = [p[0], p[1] + bob, p[2]]; w3Spr(c, { c: im, ax: im.width / 2, ay: im.height }, q, o.h, false, fade); }
@@ -4756,18 +5013,18 @@ function w3Item(c, it, gy) {
 }
 function w3Mouse(c) {
   const m = V.m, p = w3Cs(m.x, m.yy, m.y); if (p[2] < .3) return; const F = W3.F, h = F / p[2], sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], step = m.mv ? Math.abs(Math.sin(m.ph)) : 0, C = W3.cam;
-  c.fillStyle = 'rgba(30,30,70,.32)'; c.beginPath(); c.ellipse(sx, sy + 1, h * .3, h * .08, 0, 0, 7); c.fill();
+  w3Soft(c, sx, sy + 1, h * .34, h * .1, .36);
   const rel = w3Ang(m.hd - C.yaw), ar = Math.abs(rel), back = ar < .75, front = ar > 2.3;
   if (V.carry > 0 && V.imgs && V.imgs.gm0) {
     const fr = back ? 7 : m.mv ? [1, 2, 6, 3][Math.floor(m.ph * .45) & 3] : 0, gi = V.imgs['gm' + fr]; if (gi) { const gh = h * 1.12, gw = gh * gi.width / gi.height; c.save(); c.translate(sx, sy - step * h * .03); if (!back && rel < 0) c.scale(-1, 1); c.drawImage(gi, -gw * .5, -gh, gw, gh); c.restore(); return; }
   }
-  const run = [1, 2, 3, 4, 5, 6, 7, 8].map(i => ART['run' + i]), runOk = run.every(Boolean);
+  const run = W3.run || (W3.run = [1, 2, 3, 4, 5, 6, 7, 8].map(i => ART['run' + i]).every(Boolean) ? [1, 2, 3, 4, 5, 6, 7, 8].map(i => ART['run' + i]) : null), runOk = !!run;   // the eight running pictures are looked up once, not every frame
   if (back && runOk) { const im = run[m.mv ? Math.floor(m.ph * .75) & 7 : 0], hh = h * 1.28, w = hh * im.width / im.height; c.save(); c.translate(sx, sy - step * h * .03); c.drawImage(im, -w * .63, -hh * .72, w, hh); c.restore(); return; }
   const im = front ? (ART.mouse || ART.side) : (ART.side || ART.mouse); if (!im) return; const hh = h, w = hh * im.width / im.height;
   c.save(); c.translate(sx, sy - step * h * .03); if (!front && rel < 0) c.scale(-1, 1); if (m.mv) c.rotate(Math.sin(m.ph) * .03); c.drawImage(im, -w * .5, -hh * .97, w, hh); c.restore();
 }
 function vDraw3(c) {
-  w3Draw(c);
+  if (V.oak) oakDraw(c); else w3Draw(c);
   // little sparks from picking things up, and a bounce over anyone waiting for something you carry
   c.fillStyle = '#FFE9A8'; for (const q of V.sparks) { c.globalAlpha = clamp(q.life * 2, 0, 1); c.beginPath(); c.arc(q.x, q.y, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
   for (const h of V.hotc) if (h.k === 'npc' && h.wants && V[h.wants] >= h.need && !V.say) { const p = w3Scr(h.cx, w3Gy(h.cx, h.cy) + 2.1, h.cy); if (p) vTxt(c, '!', p[0], p[1] + Math.sin(V.t * 4) * 3, 22, '#FFE08A'); }
@@ -4775,6 +5032,398 @@ function vDraw3(c) {
   if (pr) { const p = w3Scr(pr.x, w3Gy(pr.x, pr.y) + 1.9, pr.y) || [400, 150]; pr.sx = clamp(p[0], 130, 670); pr.sy = clamp(p[1], 40, 330); vTxt(c, pr.key + '  ' + pr.label, pr.sx, pr.sy, 15); }
   vOverlay(c);
 }
+</script>
+<script id="oak-script">
+// <<OAK-BEGIN>>
+// ── Inside the Grand Oak: a palace of rooms, in 3D, with real stairs. Each room is a box with painted walls, a floor and a ceiling; doors lead to the next room. ──
+// World units are the same as the village (the mouse is 1 tall). A room has x east, z north; walls run clockwise seen from above: N west to east, E north to south, S east to west, W south to north,
+// so that every wall reads left to right when you face it from inside.
+const OK = { pat: {}, built: {}, t: 0 };
+const OAK_IMG = [['o_floor', 'oak-floor.jpg'], ['o_flags', 'oak-flags.jpg'], ['o_ceil', 'oak-ceil.jpg'], ['o_wall', 'oak-wall.jpg'], ['o_tread', 'oak-tread.jpg'],
+  ['o_door_in', 'oak-door-in.png'], ['o_door_in_open', 'oak-door-in-open.png'], ['o_arch', 'oak-arch.png'], ['o_window', 'oak-window.png'], ['o_door_out', 'oak-door-out.png'], ['o_door_out_open', 'oak-door-out-open.png'],
+  ['b_oak', 'game-bld-oak.png'], ['o_hall', 'oak-hall.jpg'], ['o_lib', 'oak-library.jpg'], ['o_bed', 'oak-bedchamber.jpg'], ['o_tower', 'oak-tower.jpg'], ['o_cel', 'oak-cellar.jpg'], ['o_kit', 'oak-kitchen.jpg'], ['o_stone', 'oak-stonewall.jpg']];
+function oakLoad() { if (!V.imgs.o_rug) { V.imgs.o_rug = oakRug('#9B3B35', '#6E2A28', '#E3C783'); V.imgs.o_rug2 = oakRug('#3C6B49', '#264A33', '#E3C783'); } for (const [k, f] of OAK_IMG) { if (V.imgs[k]) continue; const im = new Image(); im.onload = () => { if (V && V.imgs) V.imgs[k] = im; }; im.src = 'stickers/' + f; } }
+const oakIs = id => !!OAKROOMS[id];
+const OAKFOG = [26, 15, 8];
+
+// ── the pictures that tile the floor and the ceiling, in a few sizes so far-off boards do not shimmer ──
+function oakPat(c, key) {
+  if (OK.pat[key]) return OK.pat[key];
+  const im = V.imgs && V.imgs[key]; if (!im || !im.width) return null;
+  const mk = n => { const cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, n, n); return { n, p: c.createPattern(cv, 'repeat') }; };
+  return OK.pat[key] = [mk(512), mk(256), mk(128), mk(64)];
+}
+// A flat surface (floor, ceiling, landing) drawn as thin bands: each band is a straight line of floor at one distance, so the boards keep their perspective.
+function oakPlane(c, y, rect, key, tile, tint) {
+  const C = W3.cam, F = W3.F, tp = W3.tp, sn = Math.sin(C.yaw), cs = Math.cos(C.yaw), pat = oakPat(c, key);
+  const P = [[rect[0], rect[2]], [rect[1], rect[2]], [rect[1], rect[3]], [rect[0], rect[3]]].map(p => w3Cs(p[0], y, p[1])), near = .3, out = [];
+  for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) & 3], ia = a[2] >= near, ib = b[2] >= near; if (ia) out.push(a); if (ia !== ib) { const t = (near - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, 0, near]); } }
+  if (out.length < 3) return;
+  let r0 = 1e9, r1 = -1e9; c.save(); c.beginPath();
+  for (let i = 0; i < out.length; i++) { const p = out[i], X = 400 + F * p[0] / p[2], Y = y < C.y ? 225 - F * ((y - C.y) / p[2] + tp) : 225 - F * ((y - C.y) / p[2] + tp); i ? c.lineTo(X, Y) : c.moveTo(X, Y); if (Y < r0) r0 = Y; if (Y > r1) r1 = Y; }
+  c.closePath(); c.clip();
+  if (!pat) { c.fillStyle = tint || '#6A4A2C'; c.fillRect(0, r0, 800, r1 - r0 + 1); c.restore(); return; }
+  const BH = 3; r0 = Math.max(0, Math.floor(r0 / BH) * BH); r1 = Math.min(450, r1);
+  const above = y < C.y;
+  for (let r = r0; r < r1; r += BH) {
+    const sc = r + BH / 2, den = (225 - sc) / F - tp; if (above ? den >= -.0005 : den <= .0005) continue;
+    const f = (y - C.y) / den; if (f < .25 || f > 60) continue;
+    const L = pat[f < 5 ? 0 : f < 10 ? 1 : f < 20 ? 2 : 3], s = L.n / tile, dY = F * (y - C.y) / (f * f);
+    L.p.setTransform({ a: F * cs / (f * s), b: dY * sn / s, c: -F * sn / (f * s), d: dY * cs / s, e: 400 - (F / f) * (C.x * cs - C.z * sn), f: sc + dY * (-(C.x * sn + C.z * cs) - f) });
+    c.fillStyle = L.p; c.fillRect(0, r, 800, BH + 1);
+  }
+  c.restore();
+}
+// A picture on a wall, drawn in thin upright strips: upright edges stay upright, so every strip is exactly right.
+function oakStrip(c, im, wl, sa, sb, y0, y1, fx0, fx1, rep, alphaMul) {
+  const C = W3.cam, F = W3.F, tp = W3.tp, W = im.width, H = im.height, NEAR = .3;
+  const A = wl.A, B = wl.B, rA = A[0], dA = A[2], rB = B[0], dB = B[2];
+  if (dA < NEAR && dB < NEAR) return;
+  let s0 = 0, s1 = 1; if (dA < NEAR) s0 = (NEAR - dA) / (dB - dA); else if (dB < NEAR) s1 = (NEAR - dA) / (dB - dA);
+  sa = Math.max(sa, s0); sb = Math.min(sb, s1); if (sb <= sa) return;
+  const xa = 400 + F * (rA + (rB - rA) * sa) / (dA + (dB - dA) * sa), xb = 400 + F * (rA + (rB - rA) * sb) / (dA + (dB - dA) * sb);
+  const xl = Math.max(-2, Math.min(xa, xb)), xr = Math.min(802, Math.max(xa, xb)); if (xr <= xl) return;
+  const dd = dB - dA, dr = rB - rA, sAt = X => { const k = X - 400, den = k * dd - F * dr; return den ? (F * rA - k * dA) / den : sa; };
+  const sa0 = wl.sa0 == null ? sa : wl.sa0, sbs = wl.sb0 == null ? sb : wl.sb0;
+  const CW = 4; if (alphaMul != null && alphaMul < 1) c.globalAlpha = alphaMul;
+  for (let X = Math.floor(xl); X < xr; X += CW) {
+    const Xn = Math.min(X + CW, xr + 1); let q0 = sAt(X < xl ? xl : X), q1 = sAt(Xn); if (q0 > q1) { const t = q0; q0 = q1; q1 = t; } q0 = Math.max(q0, sa); q1 = Math.min(q1, sb); if (q1 <= q0) continue;
+    const d = dA + dd * (q0 + q1) / 2, top = 225 - F * ((y1 - C.y) / d + tp), bot = 225 - F * ((y0 - C.y) / d + tp);
+    let u0 = (q0 - wl.ua) / (wl.ub - wl.ua) * rep, u1 = (q1 - wl.ua) / (wl.ub - wl.ua) * rep; const fl = Math.floor(u0); if (u1 > fl + 1) u1 = fl + 1; u0 -= fl; u1 -= fl;
+    const tx0 = (fx0 + (fx1 - fx0) * u0) * W, tw = Math.max(.6, (fx1 - fx0) * (u1 - u0) * W);
+    c.drawImage(im, tx0, 0, tw, H, X, top, Xn - X + .7, bot - top);
+  }
+  if (alphaMul != null && alphaMul < 1) c.globalAlpha = 1;
+}
+function oakWall(c, R, wl) {
+  const nn = OAKN[wl.k]; if ((W3.cam.x - wl.ax) * nn[0] + (W3.cam.z - wl.az) * nn[2] <= .05) return;   // the wall the camera has gone through is not drawn: a cutaway, like a doll's house
+  wl.A = w3Cs(wl.ax, 0, wl.az); wl.B = w3Cs(wl.bx, 0, wl.bz); const H = R.sp.H;
+  for (const sg of wl.segs) {
+    const im = (V.imgs && (V.imgs[sg.img] || V.imgs[sg.fb || 'o_wall'])); if (!im || !im.width) continue;
+    wl.ua = sg.s0; wl.ub = sg.s1; const rep = sg.rep || (sg.art ? 1 : Math.max(1, Math.round(sg.len / (H * im.width / im.height)))), fx = sg.fx || [0, 1];
+    oakStrip(c, im, wl, sg.s0, sg.s1, 0, H, fx[0], fx[1], rep);
+  }
+  for (const d of wl.decals) {
+    let k = d.img; if (d.open && V.prompt && V.prompt.o === d.hot) k = d.open;
+    if (!k) continue; const im = V.imgs && V.imgs[k]; if (!im || !im.width) continue; wl.ua = d.s0; wl.ub = d.s1; oakStrip(c, im, wl, d.s0, d.s1, d.y, d.y + d.h, 0, 1, 1);
+  }
+  // shade: nearer the ceiling it is darker, and walls far from the lamps fall into shadow
+  const mx = (wl.ax + wl.bx) / 2, mz = (wl.az + wl.bz) / 2, dm = Math.max(.5, w3Cs(mx, 0, mz)[2]), a = Math.min(.55, wl.dark + dm * .012);
+  const ya = 225 - W3.F * ((H - W3.cam.y) / dm + W3.tp), yb = 225 - W3.F * ((0 - W3.cam.y) / dm + W3.tp);
+  const g = c.createLinearGradient(0, ya, 0, yb); g.addColorStop(0, `rgba(${OAKFOG},${Math.min(.8, a + .22)})`); g.addColorStop(.5, `rgba(${OAKFOG},${a * .75})`); g.addColorStop(1, `rgba(${OAKFOG},${a * .9})`);
+  w3Quad(c, [[wl.ax, 0, wl.az], [wl.bx, 0, wl.bz], [wl.bx, H, wl.bz], [wl.ax, H, wl.az]], g, false);
+}
+// a picture laid on a flat quad (a tread, a riser, a landing side), in small affine pieces
+function oakTexQuad(c, pts, im, single, shade) {   // pts: bottom left, bottom right, top right, top left (world); the picture's top edge is pts[3]-pts[2]
+  const F = W3.F, P = pts.map(p => w3Cs(p[0], p[1], p[2])), near = .35; if (!im || !im.width) return false;
+  const W = im.width, H = im.height, nu = Math.max(1, Math.ceil(Math.hypot(pts[2][0] - pts[3][0], pts[2][2] - pts[3][2]) / 1.4)), nv = Math.max(1, Math.ceil(Math.hypot(pts[3][0] - pts[0][0], pts[3][1] - pts[0][1], pts[3][2] - pts[0][2]) / 1.4));
+  const pt = (u, v) => { const T = [pts[3][0] + (pts[2][0] - pts[3][0]) * u, pts[3][1] + (pts[2][1] - pts[3][1]) * u, pts[3][2] + (pts[2][2] - pts[3][2]) * u], B = [pts[0][0] + (pts[1][0] - pts[0][0]) * u, pts[0][1] + (pts[1][1] - pts[0][1]) * u, pts[0][2] + (pts[1][2] - pts[0][2]) * u]; return w3Cs(T[0] + (B[0] - T[0]) * v, T[1] + (B[1] - T[1]) * v, T[2] + (B[2] - T[2]) * v); };
+  const S = p => [400 + F * p[0] / p[2], 225 - F * p[1] / p[2]];
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const a = pt(i / nu, j / nv), b = pt((i + 1) / nu, j / nv), d = pt(i / nu, (j + 1) / nv), e = pt((i + 1) / nu, (j + 1) / nv);
+    if (a[2] < near || b[2] < near || d[2] < near || e[2] < near) continue;
+    const sa = S(a), sb = S(b), sd = S(d), se = S(e), uw = W / nu * 1, vh = H / nv;
+    c.save(); c.beginPath(); c.moveTo(sa[0], sa[1]); c.lineTo(sb[0], sb[1]); c.lineTo(se[0], se[1]); c.lineTo(sd[0], sd[1]); c.closePath(); c.clip();
+    c.transform((sb[0] - sa[0]) / (W / nu), (sb[1] - sa[1]) / (W / nu), (sd[0] - sa[0]) / (H / nv), (sd[1] - sa[1]) / (H / nv), sa[0], sa[1]);
+    if (single) c.drawImage(im, -i * W / nu, -j * H / nv, W, H); else { const mx = W / nu * .18, my = H / nv * .18; c.drawImage(im, 0, 0, W, H, -mx, -my, W / nu + mx * 2, H / nv + my * 2); } c.restore();
+  }
+  if (shade) w3Quad(c, pts, `rgba(${OAKFOG},${shade})`, true);
+  return true;
+}
+
+// ── building a room from its description ──
+const OAKN = { N: [0, 0, -1], E: [-1, 0, 0], S: [0, 0, 1], W: [1, 0, 0] };   // which way the inside is, seen from the wall
+function oakBuild(id) {
+  if (OK.built[id]) return OK.built[id];
+  const sp = OAKROOMS[id], [x0, x1, z0, z1] = sp.W, H = sp.H, R = { id, sp, walls: [], faces: [], objs: [], circ: [], plat: [], stairs: [], hot: [], items: [], lamps: [], doors: {}, hang: [] };
+  const edge = { N: [x0, z1, x1, z1], E: [x1, z1, x1, z0], S: [x1, z0, x0, z0], W: [x0, z0, x0, z1] };
+  for (const k of ['N', 'E', 'S', 'W']) {
+    const [ax, az, bx, bz] = edge[k], L = Math.hypot(bx - ax, bz - az), wl = { k, ax, az, bx, bz, L, segs: [], decals: [], dark: (sp.dark || {})[k] != null ? sp.dark[k] : { N: .02, E: .14, S: .18, W: .14 }[k] };
+    const defs = (sp.walls && sp.walls[k]) || [{ img: 'o_wall', len: L }]; let cum = 0, tot = defs.reduce((a, d) => a + d.len, 0);
+    for (const d of defs) { const l = d.len * L / tot; wl.segs.push({ img: d.img, fb: d.fb, s0: cum / L, s1: (cum + l) / L, len: l, art: !!d.art, rep: d.rep, fx: d.fx }); cum += l; }
+    for (const d of sp.decals || []) if (d.wall === k) {
+      const w = d.w, u = d.u, o = { img: d.img, open: d.open, y: d.y || 0, h: d.h, s0: (u - w / 2) / L, s1: (u + w / 2) / L };
+      if (d.to) {   // a door: where to stand to use it, and where you land when you come through from the other side
+        const px = ax + (bx - ax) * u / L, pz = az + (bz - az) * u / L, n = OAKN[k], yb = d.y || 0;
+        const hot = { k: 'exit', to: d.to, at: d.at, label: d.label, name: d.name, x: px + n[0] * 1.25, y: pz + n[2] * 1.25, cx: px + n[0] * 1.25, cy: pz + n[2] * 1.25, lx: px + n[0] * 1.25, ly: pz + n[2] * 1.25, fy: yb };
+        R.hot.push(hot); o.hot = hot; R.doors[d.id] = { x: px + n[0] * 1.5, z: pz + n[2] * 1.5, hd: Math.atan2(n[0], n[2]) };
+      } else if (d.id) { const px = ax + (bx - ax) * u / L, pz = az + (bz - az) * u / L, n = OAKN[k]; R.doors[d.id] = { x: px + n[0] * 1.5, z: pz + n[2] * 1.5, hd: Math.atan2(n[0], n[2]) }; }
+      if (d.look) { const px = ax + (bx - ax) * u / L, pz = az + (bz - az) * u / L, n = OAKN[k]; R.hot.push({ k: 'look', text: d.look, label: d.lookLabel || 'Look', x: px + n[0] * 1.5, y: pz + n[2] * 1.5, cx: px + n[0] * 1.5, cy: pz + n[2] * 1.5, lx: 0, ly: 0 }); }
+      wl.decals.push(o);
+    }
+    R.walls.push(wl);
+  }
+  for (const d of sp.doorsAt || []) R.doors[d.id] = { x: d.x, z: d.z, hd: d.hd };
+  // stairs: each step is a tread, a riser and two sides; rails on the open edges
+  const F = R.faces, wood = [150, 104, 62], woodD = [112, 76, 46], woodL = [176, 128, 78];
+  const fq = (pts, col, n, img, shade, hor) => { let cx = 0, cy = 0, cz = 0; for (const p of pts) { cx += p[0]; cy += p[1]; cz += p[2]; } F.push({ pts, col, n, img, shade, hor, cx: cx / 4, cy: cy / 4, cz: cz / 4 }); };
+  const box = (bx0, bx1, by0, by1, bz0, bz1, col, img) => {
+    fq([[bx0, by1, bz0], [bx1, by1, bz0], [bx1, by1, bz1], [bx0, by1, bz1]], woodL, [0, 1, 0], null, 0, true);
+    fq([[bx0, by0, bz0], [bx1, by0, bz0], [bx1, by1, bz0], [bx0, by1, bz0]], col, [0, 0, -1], img); fq([[bx1, by0, bz1], [bx0, by0, bz1], [bx0, by1, bz1], [bx1, by1, bz1]], woodD, [0, 0, 1], img);
+    fq([[bx0, by0, bz1], [bx0, by0, bz0], [bx0, by1, bz0], [bx0, by1, bz1]], woodD, [-1, 0, 0], img); fq([[bx1, by0, bz0], [bx1, by0, bz1], [bx1, by1, bz1], [bx1, by1, bz0]], col, [1, 0, 0], img);
+  };
+  const post = (px, pz, y0, h, w) => box(px - w, px + w, y0, y0 + h, pz - w, pz + w, wood, null);
+  for (const s of sp.stairs || []) {
+    const n = s.n, rise = (s.yb - s.ya) / n, St = Object.assign({ n, rise }, s); R.stairs.push(St);
+    const alongZ = s.dir === 'N' || s.dir === 'S', len = alongZ ? s.z1 - s.z0 : s.x1 - s.x0, run = len / n, pos = s.dir === 'N' || s.dir === 'E';
+    for (let k = 0; k < n; k++) {
+      const tp = s.ya + (k + 1) * rise, lo = s.ya + k * rise; let a0, a1, ra; // a0..a1 along the climb axis (world), ra: riser position
+      if (alongZ) { if (pos) { a0 = s.z0 + k * run; a1 = a0 + run; ra = a0; } else { a1 = s.z1 - k * run; a0 = a1 - run; ra = a1; } } else { if (pos) { a0 = s.x0 + k * run; a1 = a0 + run; ra = a0; } else { a1 = s.x1 - k * run; a0 = a1 - run; ra = a1; } }
+      if (alongZ) {
+        fq([[s.x0, tp, a0], [s.x1, tp, a0], [s.x1, tp, a1], [s.x0, tp, a1]], woodL, [0, 1, 0], 'o_tread', .02, true);
+        const nz = pos ? -1 : 1; fq(pos ? [[s.x0, lo, ra], [s.x1, lo, ra], [s.x1, tp, ra], [s.x0, tp, ra]] : [[s.x1, lo, ra], [s.x0, lo, ra], [s.x0, tp, ra], [s.x1, tp, ra]], wood, [0, 0, nz], 'o_tread', .18);
+        for (const [sx, nx] of [[s.x0, -1], [s.x1, 1]]) if (!(s.wall && s.wall.includes(sx === s.x0 ? 'l' : 'r'))) fq([[sx, 0, a1], [sx, 0, a0], [sx, tp, a0], [sx, tp, a1]], woodD, [nx, 0, 0], 'o_tread', .3);
+      } else {
+        fq([[a0, tp, s.z0], [a1, tp, s.z0], [a1, tp, s.z1], [a0, tp, s.z1]], woodL, [0, 1, 0], 'o_tread', .02, true);
+        const nx = pos ? -1 : 1; fq(pos ? [[ra, lo, s.z1], [ra, lo, s.z0], [ra, tp, s.z0], [ra, tp, s.z1]] : [[ra, lo, s.z0], [ra, lo, s.z1], [ra, tp, s.z1], [ra, tp, s.z0]], wood, [nx, 0, 0], 'o_tread', .18);
+        for (const [sz, nz] of [[s.z0, -1], [s.z1, 1]]) fq([[a1, 0, sz], [a0, 0, sz], [a0, tp, sz], [a1, tp, sz]], woodD, [0, 0, nz], 'o_tread', .3);
+      }
+    }
+    // the rails, one up each open side
+    for (const side of [0, 1]) {
+      if (s.rails && s.rails[side] === false) continue;
+      const lat = alongZ ? (side ? s.x1 - .1 : s.x0 + .1) : (side ? s.z1 - .1 : s.z0 + .1);
+      const pts = []; for (let k = 0; k <= n; k += 2) { const kk = Math.min(k, n - 1), tp = s.ya + (kk + 1) * rise, a = alongZ ? (pos ? s.z0 + (k + .5) * run : s.z1 - (k + .5) * run) : (pos ? s.x0 + (k + .5) * run : s.x1 - (k + .5) * run); pts.push([a, tp, k]); }
+      const P3 = (a, y) => alongZ ? [lat, y, a] : [a, y, lat];
+      pts.forEach(([a, tp, k], i) => { post(...(alongZ ? [lat, a] : [a, lat]), tp, 1.15, i === 0 || i === pts.length - 1 ? .12 : .07); R.circ.push(alongZ ? [lat, a, .22] : [a, lat, .22]); });
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [a0, y0] = pts[i], [a1, y1] = pts[i + 1];
+        for (const [dy, th, col] of [[1.1, .12, woodL], [.55, .07, wood]]) { const q = [P3(a0, y0 + dy), P3(a1, y1 + dy), P3(a1, y1 + dy + th), P3(a0, y0 + dy + th)]; fq(q, col, null); }
+        for (let b = 1; b < 3; b++) { const t = b / 3, a = a0 + (a1 - a0) * t, y = y0 + (y1 - y0) * t; fq([P3(a - .03, y), P3(a + .03, y), P3(a + .03, y + 1.1), P3(a - .03, y + 1.1)], woodD, null); }
+      }
+    }
+  }
+  for (const p of sp.platforms || []) {   // a landing: a raised floor, boarded round the sides
+    R.plat.push(p.slice()); const [px0, px1, pz0, pz1, py] = p;
+    R.planes = (R.planes || []).concat([p]);
+    fq([[px0, 0, pz0], [px1, 0, pz0], [px1, py, pz0], [px0, py, pz0]], wood, [0, 0, -1], 'o_tread', .2); fq([[px1, 0, pz1], [px0, 0, pz1], [px0, py, pz1], [px1, py, pz1]], woodD, [0, 0, 1], 'o_tread', .3);
+    fq([[px0, 0, pz1], [px0, 0, pz0], [px0, py, pz0], [px0, py, pz1]], woodD, [-1, 0, 0], 'o_tread', .3); fq([[px1, 0, pz0], [px1, 0, pz1], [px1, py, pz1], [px1, py, pz0]], wood, [1, 0, 0], 'o_tread', .2);
+  }
+  for (const r of sp.rails || []) {   // free standing rails: [xa, za, xb, zb, base height]
+    const [xa, za, xb, zb, yb] = r, len = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.round(len / 1.0));
+    for (let i = 0; i <= n; i++) { const t = i / n, px = xa + (xb - xa) * t, pz = za + (zb - za) * t; post(px, pz, yb, 1.15, i === 0 || i === n ? .12 : .07); R.circ.push([px, pz, .22]); }
+    for (const [dy, th, col] of [[1.1, .12, woodL], [.55, .07, wood]]) fq([[xa, yb + dy, za], [xb, yb + dy, zb], [xb, yb + dy + th, zb], [xa, yb + dy + th, za]], col, null);
+    for (let i = 0; i < n * 3; i++) { const t = (i + .5) / (n * 3), px = xa + (xb - xa) * t, pz = za + (zb - za) * t; fq([[px - .03, yb, pz - .03], [px + .03, yb, pz + .03], [px + .03, yb + 1.1, pz + .03], [px - .03, yb + 1.1, pz - .03]], woodD, null); }
+  }
+  // things in the room
+  for (const o of sp.objs || []) { const ob = Object.assign({}, o, { y: o.y != null ? o.y : 0 }); R.objs.push(ob); if (o.r) R.circ.push([o.x, o.z, o.r]); }
+  R.rugs = (sp.rugs || []).map(g => ({ img: g.img, pts: [[g.x - g.w / 2, .03, g.z - g.d / 2], [g.x + g.w / 2, .03, g.z - g.d / 2], [g.x + g.w / 2, .03, g.z + g.d / 2], [g.x - g.w / 2, .03, g.z + g.d / 2]] }));
+  for (const l of sp.lamps || []) R.lamps.push(l);
+  for (const l of sp.hang || []) R.hang.push(l);
+  for (const n of sp.npcs || []) { R.objs.push({ k: 'npc', id: n.id, img: n.img, x: n.x, z: n.z, y: n.y || 0, h: n.h || 1.45, ph: n.x * 3.1 }); R.circ.push([n.x, n.z, .55]); R.hot.push(Object.assign({}, n.hot, { k: 'npc', id: n.id, x: n.x, y: n.z, cx: n.x, cy: n.z, lx: 0, ly: 0 })); }
+  (sp.items || []).forEach((a, i) => R.items.push({ k: a[0], x: a[1], y: a[2], i }));
+  return OK.built[id] = R;
+}
+
+// ── standing in a room ──
+function oakGy(x, z) {
+  const R = V.oak; if (!R) return 0; let y = 0;
+  for (const p of R.plat) if (x >= p[0] && x <= p[1] && z >= p[2] && z <= p[3] && p[4] > y) y = p[4];
+  for (const s of R.stairs) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) {
+    const az = s.dir === 'N' || s.dir === 'S'; let t = az ? (z - s.z0) / (s.z1 - s.z0) : (x - s.x0) / (s.x1 - s.x0); if (s.dir === 'S' || s.dir === 'W') t = 1 - t;
+    const k = Math.min(s.n - 1, Math.max(0, Math.floor(t * s.n))), h = s.ya + (k + 1) * s.rise; if (h > y) y = h;
+  }
+  return y;
+}
+function oakInside(x, z, m) { const w = V.oak.sp.W; return x > w[0] + m && x < w[1] - m && z > w[2] + m && z < w[3] - m; }
+const oakWalk = (x, z) => oakInside(x, z, .85);
+function oakOk(x, z) { if (!oakWalk(x, z)) return false; for (const c of V.oak.circ) if (Math.hypot(x - c[0], z - c[1]) < c[2] + .3) return false; return true; }
+function oakEnter(id, at) {
+  W3.F = 400; W3.tp = Math.tan(.14);
+  const R = oakBuild(id), sp = R.sp; V.place = id; V.out = true; V.oak = R; V.pl = { name: sp.name }; V.target = null; V.act = null; V.npc = null; V.walkers = []; V.cam = null; V.prints = [];
+  V.poly = [[sp.W[0], sp.W[2]], [sp.W[1], sp.W[2]], [sp.W[1], sp.W[3]], [sp.W[0], sp.W[3]]];
+  V.hotc = R.hot.map(h => h); V.items = R.items;
+  const d = (at && R.doors[at]) || R.doors[sp.start] || { x: (sp.W[0] + sp.W[1]) / 2, z: sp.W[2] + 2, hd: 0 }, m = V.m;
+  m.x = d.x; m.y = d.z; m.hd = d.hd; m.yy = oakGy(d.x, d.z); m.up = true; m.sp = 0; m.mv = false;
+  const C = W3.cam; C.yaw = m.hd; C.x = m.x - Math.sin(m.hd) * 2.2; C.z = m.y - Math.cos(m.hd) * 2.2; C.y = m.yy + W3.camH;
+  oakCamClamp(C); const now = V.t; for (const it of V.items) { const g = V.got[id + it.i]; it.got = g != null && now - g < 70; }
+  OK.t = 0;
+}
+function oakCamClamp(C) { const w = V.oak.sp.W, mg = -2.6; C.x = clamp(C.x, w[0] + mg, w[1] - mg); C.z = clamp(C.z, w[2] + mg, w[3] - mg); }
+function oakMove(dt) {
+  dt = Math.max(0, Math.min(dt, .1)); const m = V.m; m.hd = m.hd || 0; OK.t += dt; if (V.say || V.story || V.fadeTo) { m.mv = false; return; }
+  const turn = (V.keys.r ? 1 : 0) - (V.keys.l ? 1 : 0), fwd = V.keys.u ? 1 : V.keys.d ? -.55 : 0; let go = fwd, tr = turn;
+  if (!turn && !fwd && V.target) {
+    const dx = V.target.x - m.x, dz = V.target.y - m.y, d = Math.hypot(dx, dz);
+    if (d < .45) { V.target = null; V.act = null; }
+    else {
+      const a0 = Math.atan2(dx, dz); let want = a0; const sd = V.sdir || 1;
+      for (const o of [0, .45 * sd, .9 * sd, 1.4 * sd, -.45 * sd, -.9 * sd, -1.4 * sd]) { const a = a0 + o, look = Math.min(1.3, d); if (oakOk(m.x + Math.sin(a) * look, m.y + Math.cos(a) * look)) { want = a; if (o) V.sdir = Math.sign(o); break; } }
+      const da = w3Ang(want - m.hd); tr = clamp(da * 3.2, -2.6, 2.6) / 2.4; go = Math.abs(da) < .9 ? 1 : .15;
+    }
+  }
+  m.hd += tr * 2.4 * dt; m.sp = clamp((m.sp || 0) + (go ? dt * 6 : -dt * 10), 0, 1);
+  let moved = false;
+  if (go && m.sp > 0) {
+    const v = (go > 0 ? 3.7 : 2.2) * m.sp * dt * Math.abs(go), nx = m.x + Math.sin(m.hd) * v * Math.sign(go), nz = m.y + Math.cos(m.hd) * v * Math.sign(go);
+    if (oakOk(nx, nz)) { m.x = nx; m.y = nz; moved = true; } else if (oakOk(nx, m.y)) { m.x = nx; moved = true; } else if (oakOk(m.x, nz)) { m.y = nz; moved = true; } else if (V.target) { V.target = null; V.act = null; }
+  }
+  m.mv = moved; if (moved) m.ph += dt * 13; m.up = true;
+  m.yy += (oakGy(m.x, m.y) - m.yy) * Math.min(1, dt * 14);
+  const C = W3.cam; C.yaw += w3Ang(m.hd - C.yaw) * (1 - Math.exp(-dt * 2.8));
+  const dist = V.oak.sp.camDist || W3.camDist, tx = m.x - Math.sin(C.yaw) * dist, tz = m.y - Math.cos(C.yaw) * dist, k = 1 - Math.exp(-dt * 8);
+  C.x += (tx - C.x) * k; C.z += (tz - C.z) * k; oakCamClamp(C);
+  const ty = Math.min(V.oak.sp.H - .9, m.yy + W3.camH); C.y += (ty - C.y) * (1 - Math.exp(-dt * (ty > C.y ? 12 : 6)));
+}
+
+// ── drawing a room ──
+function oakHang(c, o, p) {   // a lantern on a chain from the ceiling
+  if (p[2] < .4) return; const F = W3.F, sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], top = w3Cs(o.x, V.oak.sp.H, o.z), ty = 225 - F * top[1] / top[2], s = F / p[2] * (o.s || 1), fl = 1 + Math.sin(OK.t * 9 + o.x * 3) * .05;
+  c.strokeStyle = '#2A1A10'; c.lineWidth = Math.max(1, s * .05); c.beginPath(); c.moveTo(sx, ty); c.lineTo(sx, sy - s * .42); c.stroke();
+  c.fillStyle = '#3A2414'; c.fillRect(sx - s * .2, sy - s * .46, s * .4, s * .07); c.fillStyle = '#FFD27A'; c.fillRect(sx - s * .14, sy - s * .4, s * .28, s * .4); c.fillStyle = '#3A2414'; c.fillRect(sx - s * .2, sy - 0, s * .4, s * .06);
+  c.save(); c.globalCompositeOperation = 'lighter'; const r = s * 2.2 * fl, g = c.createRadialGradient(sx, sy - s * .2, 2, sx, sy - s * .2, r); g.addColorStop(0, 'rgba(255,200,110,.55)'); g.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = g; c.fillRect(sx - r, sy - s * .2 - r, r * 2, r * 2); c.restore();
+}
+function oakGlow(c, l) {   // a pool of warm light on the floor and a glow in the air (the fire, a window, a lamp)
+  const C = W3.cam, F = W3.F, fl = l.flick ? 1 + Math.sin(OK.t * 11 + l.x) * .08 + Math.sin(OK.t * 17.3) * .06 : 1, p = w3Cs(l.x, l.y == null ? 1.2 : l.y, l.z); if (p[2] < .5) return;
+  const sx = 400 + F * p[0] / p[2], sy = 225 - F * p[1] / p[2], r = F * l.r / p[2] * fl;
+  c.save(); c.globalCompositeOperation = 'lighter'; let g = c.createRadialGradient(sx, sy, 2, sx, sy, r); g.addColorStop(0, `rgba(255,170,80,${.34 * (l.a || 1) * fl})`); g.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = g; c.fillRect(sx - r, sy - r, r * 2, r * 2);
+  const f = w3Cs(l.x, 0, l.z); if (f[2] > .5 && C.y > 0) { const fx = 400 + F * f[0] / f[2], fy = 225 - F * f[1] / f[2], fr = F * l.r * 1.4 / f[2]; g = c.createRadialGradient(fx, fy, 2, fx, fy, fr); g.addColorStop(0, `rgba(255,170,80,${.26 * (l.a || 1) * fl})`); g.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = g; c.save(); c.translate(fx, fy); c.scale(1, .3); c.translate(-fx, -fy); c.fillRect(fx - fr, fy - fr, fr * 2, fr * 2); c.restore(); }
+  c.restore();
+}
+function oakDraw(c) {
+  const R = V.oak, C = W3.cam, F = W3.F, sp = R.sp, hy = 225 - F * W3.tp;
+  c.fillStyle = `rgb(${OAKFOG})`; c.fillRect(0, 0, 800, 450);
+  const w = sp.W; oakPlane(c, sp.H, [w[0], w[1], w[2], w[3]], 'o_ceil', 4.5, '#3A2414');
+  oakPlane(c, 0, [w[0], w[1], w[2], w[3]], sp.floor || 'o_floor', sp.tile || 3.2, '#6A4A2C');
+  { const g = c.createLinearGradient(0, hy, 0, 450); g.addColorStop(0, `rgba(${OAKFOG},.62)`); g.addColorStop(.45, `rgba(${OAKFOG},.16)`); g.addColorStop(1, `rgba(${OAKFOG},0)`); c.fillStyle = g; c.fillRect(0, hy, 800, 450 - hy); }
+  for (const wl of R.walls) oakWall(c, R, wl);
+  for (const p of R.plat) if (C.y > p[4]) oakPlane(c, p[4], [p[0], p[1], p[2], p[3]], 'o_floor', 3.2, '#8A6A44');
+  for (const g of R.rugs) { const im = V.imgs && V.imgs[g.img]; if (im) oakTexQuad(c, g.pts, im, true, .06); }
+  for (const l of R.lamps) oakGlow(c, l);
+  // everything that stands up, far to near
+  const L = [], add = (d, f) => L.push([d, f]);
+  for (const f of R.faces) {
+    if (f.n) { const vis = f.n[1] ? (f.n[1] > 0 ? C.y > f.cy : C.y < f.cy) : (C.x - f.cx) * f.n[0] + (C.z - f.cz) * f.n[2] > 0; if (!vis) continue; }
+    let d; if (f.hor) { d = 1e9; for (const q of f.pts) { const t = w3Cs(q[0], q[1], q[2])[2]; if (t < d) d = t; } d -= .02; } else d = w3Cs(f.cx, f.cy, f.cz)[2];
+    if (d < -1) continue; add(d, () => { const col = f.col, a = f.shade || 0;
+      if (f.img && oakTexQuad(c, f.pts, V.imgs && V.imgs[f.img], false, a + .08)) return;
+      w3Quad(c, f.pts, `rgb(${col[0] * .8 | 0},${col[1] * .8 | 0},${col[2] * .8 | 0})`, true); });
+  }
+  for (const o of R.objs) { const gy = o.y || 0, p = w3Cs(o.x, gy, o.z); if (p[2] < .6 || p[2] > 50) continue; add(p[2], () => w3Obj(c, o, p)); }
+  for (const o of R.hang) { const p = w3Cs(o.x, o.y, o.z); if (p[2] < .6) continue; add(p[2], () => oakHang(c, o, p)); }
+  for (const it of V.items) { if (it.got) continue; const gy = oakGy(it.x, it.y), p = w3Cs(it.x, gy, it.y); if (p[2] < .7 || p[2] > 40) continue; add(p[2], () => w3Item(c, it, gy)); }
+  { const m = V.m, p = w3Cs(m.x, m.yy, m.y); add(p[2], () => w3Mouse(c)); }
+  L.sort((a, b) => b[0] - a[0]); for (const [, f] of L) f();
+  // a warm glow over the whole room, a little darker at the edges
+  c.save(); c.globalCompositeOperation = 'soft-light'; c.fillStyle = 'rgba(255,170,90,.18)'; c.fillRect(0, 0, 800, 450); c.restore();
+}
+
+// ── the rooms of the Grand Oak ──
+// W: x0, x1, z0, z1.  walls: pictures along each wall (art:1 = the whole picture once).  decals: doors, windows, arches stuck on a wall (u = how far along it, in world units).
+// A door has to: the room it leads to, at: which door of that room you arrive at.  stairs: dir is the way up.  platforms: [x0, x1, z0, z1, height].
+const OAKFRAMES = ['fr' + 'A', 'fr' + 'B', 'fr' + 'C', 'fr' + 'D'];
+const oakDoor = (wall, u, to, at, name, id, o) => Object.assign({ wall, u, w: 2.3, h: 3.4, y: 0, img: 'o_door_in', open: 'o_door_in_open', to, at, name, label: 'Open the door · ' + name, id }, o || {});
+const oakStone = len => ({ img: 'o_stone', fb: 'o_flags', len });
+const OAKROOMS = {
+  hall: {
+    name: 'The Great Hall', W: [-7, 7, 0, 12], H: 6.6, start: 'front',
+    walls: { N: [{ img: 'o_wall', len: 2.2 }, { img: 'o_hall', len: 9.6, art: 1 }, { img: 'o_wall', len: 2.2 }], S: [{ img: 'o_wall', len: 14 }], E: [{ img: 'o_wall', len: 12 }], W: [{ img: 'o_wall', len: 12 }] },
+    decals: [
+      oakDoor('S', 7, 'tree', null, 'the village', 'front', { w: 2.8, h: 3.9, label: 'Out into the snow', look: null }),
+      { wall: 'S', u: 2.6, w: 2.2, h: 2.3, y: 2.4, img: 'o_window' }, { wall: 'S', u: 11.4, w: 2.2, h: 2.3, y: 2.4, img: 'o_window' },
+      { wall: 'N', u: 6.8, w: 2.6, h: 4.2, y: 0, img: null, to: 'kitchen', at: 'hall', name: 'The Kitchen', label: 'Through the great doors', id: 'great' },
+      oakDoor('N', 2.0, 'lib', 'hall', 'the Gallery', 'gal', { w: 2.2, h: 3.2, y: 3.6, label: 'Along to the gallery' }),
+      { wall: 'E', u: 3.6, w: 2.5, h: 3.5, y: 0, img: 'o_arch', to: 'cellarstair', at: 'top', name: 'The Cellar Stairs', label: 'Down to the cellar', id: 'cel' },
+      { wall: 'E', u: 8.6, w: 2.2, h: 2.3, y: 2.4, img: 'o_window' }, { wall: 'W', u: 9.6, w: 1.5, h: 1.9, y: 2.6, img: 'frA' }, { wall: 'W', u: 4.2, w: 1.3, h: 1.7, y: 3.2, img: 'frB' }],
+    stairs: [{ dir: 'N', x0: -7, x1: -4, z0: 2.6, z1: 8.5, ya: 0, yb: 3.6, n: 9, rails: [false, true] }],
+    platforms: [[-7, -3, 8.5, 12, 3.6]],
+    rails: [[-3, 8.5, -3, 12, 3.6], [-4, 8.5, -3, 8.5, 3.6]],
+    rugs: [{ x: 1.4, z: 6.4, w: 6.5, d: 4.4, img: 'o_rug' }],
+    objs: [
+      { k: 'img', img: 'f_table', x: 1.4, z: 6.6, h: 1.25, r: 1.1 }, { k: 'img', img: 'f_chair35', x: -.6, z: 6.4, h: 1.15, r: .45 }, { k: 'img', img: 'f_chair35', x: 3.5, z: 6.5, h: 1.15, r: .45, flip: 1 },
+      { k: 'img', img: 'f_stool35', x: .6, z: 8.2, h: .7, r: .35 }, { k: 'img', img: 'f_stool35', x: 2.4, z: 8.3, h: .7, r: .35 },
+      { k: 'img', img: 'f_barrel35', x: 6.1, z: 1.4, h: 1.5, r: .55 }, { k: 'img', img: 'f_barrel35', x: 5.2, z: 1.2, h: 1.3, r: .5 }, { k: 'img', img: 'f_basket35', x: -1.6, z: 11, h: .9, r: .45 }, { k: 'img', img: 'f_basket35', x: 6, z: 10.6, h: .9, r: .45 }],
+    lamps: [{ x: 3.7, y: 1.4, z: 11.5, r: 3.8, a: 1, flick: 1 }, { x: 0, y: 3.2, z: 11.6, r: 5.5, a: .5 }],
+    hang: [{ x: -1.6, y: 4.6, z: 4.5 }, { x: 4, y: 4.6, z: 4.5 }, { x: 1.2, y: 4.8, z: 9.5 }],
+    npcs: [{ id: 'barnaby', img: 'vil2', x: -1.8, z: 3.2, hot: { name: 'Steward Barnaby', lines: ['Welcome to the Grand Oak, little one. Wipe your paws, and mind the polish on the stairs.', 'The great doors lead through to the kitchen. The cellar is down the arch on the right, and the gallery is up the stairs.', 'Every lantern in this hall is lit by hand, every evening. It takes me until supper.'] } }],
+    items: [['cone', 4.5, 2.6], ['stick', -2.8, 9.8], ['cone', 5.8, 9.6]],
+  },
+  kitchen: {
+    name: 'The Palace Kitchen', W: [-6.5, 6.5, 0, 9], H: 5.8, start: 'hall',
+    walls: { N: [{ img: 'o_wall', len: 1.1 }, { img: 'o_kit', len: 10.8, art: 1 }, { img: 'o_wall', len: 1.1 }], S: [{ img: 'o_wall', len: 13 }], E: [{ img: 'o_wall', len: 9 }], W: [{ img: 'o_wall', len: 9 }] },
+    decals: [oakDoor('S', 6.5, 'hall', 'great', 'the Great Hall', 'hall', { label: 'Back to the great hall', w: 2.5, h: 3.5 }), { wall: 'E', u: 4.5, w: 2.2, h: 2.3, y: 2.2, img: 'o_window' }, { wall: 'W', u: 4.5, w: 2.2, h: 2.3, y: 2.2, img: 'o_window' }],
+    rugs: [{ x: 0, z: 4.6, w: 5.2, d: 3.4, img: 'o_rug2' }],
+    objs: [{ k: 'img', img: 'f_table', x: 0, z: 4.8, h: 1.25, r: 1.1 }, { k: 'img', img: 'f_stool35', x: -1.3, z: 3.4, h: .7, r: .35 }, { k: 'img', img: 'f_stool35', x: 1.3, z: 3.5, h: .7, r: .35 }, { k: 'img', img: 'f_stool35', x: 0, z: 6.2, h: .7, r: .35 },
+      { k: 'img', img: 'f_barrel35', x: 5.4, z: 1.5, h: 1.5, r: .55 }, { k: 'img', img: 'f_barrel35', x: -5.4, z: 1.6, h: 1.4, r: .55 }, { k: 'img', img: 'f_basket35', x: 4.8, z: 7.8, h: .9, r: .45 }, { k: 'img', img: 'f_basket35', x: -4.2, z: 7.9, h: .9, r: .45 }],
+    lamps: [{ x: .2, y: 1.2, z: 8.6, r: 3.6, a: 1, flick: 1 }],
+    hang: [{ x: -2.6, y: 4.1, z: 4.4 }, { x: 2.6, y: 4.1, z: 4.4 }],
+    npcs: [{ id: 'crumble', img: 'vil5', x: -2.8, z: 6.8, hot: { name: 'Cook Crumble', wants: 'cone', need: 2, story: 'cones', lines: ['Mind the pots, dear. There is a pudding steaming for twelve.', 'I shall tell you a secret: the trick to a good mince pie is a pinch of pine.'], hint: 'I have an idea for the festive loaf, and it wants two pine cones for the smoke. Have you any?' } }],
+    items: [['stick', 4.4, 3.6], ['cone', -4.6, 5.8]],
+  },
+  lib: {
+    name: 'The Gallery Library', W: [-7, 7, 0, 12], H: 6.6, start: 'hall',
+    walls: { N: [{ img: 'o_wall', len: 1.0 }, { img: 'o_lib', len: 9.9, art: 1 }, { img: 'o_wall', len: 3.1 }], S: [{ img: 'o_wall', len: 14 }], E: [{ img: 'o_wall', len: 12 }], W: [{ img: 'o_wall', len: 12 }] },
+    decals: [
+      oakDoor('S', 7, 'hall', 'gal', 'the Great Hall', 'hall', { w: 2.6, h: 3.7, label: 'Back down to the great hall' }),
+      oakDoor('N', 12.4, 'tower', 'low', 'the Observatory', 'tow', { w: 2.2, h: 3.2, y: 3.6, label: 'Up to the observatory' }),
+      oakDoor('W', 5.2, 'bed', 'lib', 'the Bedchamber', 'bed', { label: 'Into the bedchamber' }),
+      { wall: 'S', u: 2.6, w: 2.2, h: 2.3, y: 2.4, img: 'o_window' }, { wall: 'S', u: 11.4, w: 2.2, h: 2.3, y: 2.4, img: 'o_window' }, { wall: 'W', u: 9.2, w: 1.4, h: 1.8, y: 2.8, img: 'frC' }],
+    stairs: [{ dir: 'N', x0: 4, x1: 7, z0: 2.6, z1: 8.5, ya: 0, yb: 3.6, n: 9, rails: [true, false] }],
+    platforms: [[3, 7, 8.5, 12, 3.6]],
+    rails: [[3, 8.5, 3, 12, 3.6], [3, 8.5, 4, 8.5, 3.6]],
+    rugs: [{ x: -1.2, z: 5.6, w: 6.4, d: 4.2, img: 'o_rug2' }],
+    objs: [{ k: 'img', img: 'f_chairS', x: -2.4, z: 6.2, h: 1.2, r: .5 }, { k: 'img', img: 'f_chairF', x: -.2, z: 7.6, h: 1.25, r: .5 }, { k: 'img', img: 'f_table', x: -1.2, z: 5.6, h: 1.1, r: 1 }, { k: 'img', img: 'f_stool35', x: 1.4, z: 5.4, h: .7, r: .35 }, { k: 'img', img: 'f_basket35', x: -6, z: 1.5, h: .9, r: .45 }],
+    lamps: [{ x: -4.4, y: 2.2, z: 11.6, r: 3.6, a: .8 }, { x: 1, y: 2.4, z: 11.6, r: 3.6, a: .6 }],
+    hang: [{ x: -2, y: 4.5, z: 4.8 }, { x: 0.8, y: 4.9, z: 8.8 }],
+    npcs: [{ id: 'quill', img: 'vil3', x: -4.6, z: 8.8, hot: { name: 'Professor Quill', wants: 'stick', need: 2, story: 'sticks', lines: ['Shh... well, quietly, at least. These books have had a long day.', 'The stairs on the right go up to the observatory. Mind your whiskers on the telescope.'], hint: 'My little stove has burned low and the ink is freezing. Two good sticks would help enormously.' } }],
+    items: [['cone', -5.4, 4.2], ['stick', 1.6, 9.6]],
+  },
+  bed: {
+    name: 'The Bedchamber', W: [-5, 5, 0, 8], H: 5.6, start: 'lib',
+    walls: { N: [{ img: 'o_wall', len: .8 }, { img: 'o_bed', len: 8.4, art: 1 }, { img: 'o_wall', len: .8 }], S: [{ img: 'o_wall', len: 10 }], E: [{ img: 'o_wall', len: 8 }], W: [{ img: 'o_wall', len: 8 }] },
+    decals: [oakDoor('S', 5, 'lib', 'bed', 'the Gallery Library', 'lib', { label: 'Back to the library' }), { wall: 'E', u: 4, w: 2.2, h: 2.3, y: 2.2, img: 'o_window' }, { wall: 'S', u: 2.4, w: 2.2, h: 2.3, y: 2.2, img: 'o_window' }, { wall: 'S', u: 7.6, w: 2.2, h: 2.3, y: 2.2, img: 'o_window' }, { wall: 'W', u: 4, w: 1.5, h: 1.9, y: 2.5, img: 'frD' }],
+    rugs: [{ x: 0, z: 4.4, w: 5.4, d: 3.4, img: 'o_rug' }],
+    objs: [{ k: 'img', img: 'f_chairS', x: -3.6, z: 6.6, h: 1.2, r: .5 }, { k: 'img', img: 'f_stool35', x: 3.2, z: 6.4, h: .7, r: .35 }, { k: 'img', img: 'f_basket35', x: -3.8, z: 1.6, h: .9, r: .45 }],
+    lamps: [{ x: 0, y: 1.1, z: 7.6, r: 3.4, a: .8, flick: 1 }],
+    hang: [{ x: -1.6, y: 4.0, z: 4.2 }, { x: 1.6, y: 4.0, z: 4.2 }],
+    npcs: [{ id: 'dozy', img: 'vil6', x: 1.8, z: 5.6, h: 1.1, hot: { name: 'Little Dozy', lines: ['Zzz... oh! I was only resting my eyes.', 'It is the softest bed in the whole oak. Do not tell the steward I said so.'] } }],
+    items: [['cone', 3.6, 2.4]],
+  },
+  tower: {
+    name: 'The Observatory', W: [-5, 5, 0, 9], H: 6.2, start: 'low',
+    walls: { N: [{ img: 'o_wall', len: .35 }, { img: 'o_tower', len: 9.3, art: 1 }, { img: 'o_wall', len: .35 }], S: [{ img: 'o_wall', len: 10 }], E: [{ img: 'o_wall', len: 9 }], W: [{ img: 'o_wall', len: 9 }] },
+    decals: [oakDoor('S', 5, 'lib', 'tow', 'the Gallery Library', 'low', { label: 'Down the stairs to the library' }), { wall: 'E', u: 3, w: 2.4, h: 2.8, y: 2.0, img: 'o_window', look: 'The snow is falling over every roof in the village, and the whole sky is full of stars.', lookLabel: 'Look out' }, { wall: 'W', u: 6, w: 2.4, h: 2.8, y: 2.0, img: 'o_window', look: 'Far below, the village lanterns twinkle like fallen stars.', lookLabel: 'Look out' }],
+    rugs: [{ x: 0, z: 4.6, w: 5.2, d: 3.6, img: 'o_rug2' }],
+    objs: [{ k: 'img', img: 'f_stool35', x: -1.6, z: 5.8, h: .7, r: .35 }, { k: 'img', img: 'f_chairS', x: 2, z: 6.2, h: 1.2, r: .5 }, { k: 'img', img: 'f_table', x: 0, z: 6.8, h: 1.1, r: .9 }],
+    lamps: [{ x: 0, y: 2.8, z: 8.6, r: 4, a: .7 }],
+    hang: [{ x: -2.2, y: 4.3, z: 3.6 }, { x: 2.2, y: 4.3, z: 3.6 }],
+    npcs: [{ id: 'juniper', img: 'vil4', x: -3, z: 4.6, hot: { name: 'Juniper the Stargazer', lines: ['Look at that one, the bright one over the big oak. I have named her Holly.', 'On a clear night you can count three hundred lanterns from up here.'] } }],
+    items: [['cone', 3.6, 3.6], ['stick', -3.8, 7.4]],
+  },
+  cellarstair: {
+    name: 'The Cellar Stairs', W: [-2.5, 2.5, 0, 13], H: 8.8, start: 'top', camDist: 2.8,
+    walls: { N: [oakStone(5)], S: [oakStone(5)], E: [oakStone(13)], W: [oakStone(13)] },
+    decals: [oakDoor('S', 2.5, 'hall', 'cel', 'the Great Hall', 'top', { y: 3.6, w: 2.0, h: 3.0, label: 'Back up to the great hall' }), { wall: 'N', u: 2.5, w: 2.4, h: 3.4, y: 0, img: 'o_arch', to: 'cellar', at: 'up', name: 'The Cellar', label: 'On into the cellar', id: 'bottom' }],
+    stairs: [{ dir: 'S', x0: -2.5, x1: 2.5, z0: 2.4, z1: 10.4, ya: 0, yb: 3.6, n: 10, rails: [false, false] }],
+    platforms: [[-2.5, 2.5, 0, 2.4, 3.6]],
+    lamps: [{ x: 0, y: 2.5, z: 11.6, r: 3.4, a: .5 }],
+    hang: [{ x: 0, y: 6.0, z: 3.4 }, { x: 0, y: 3.2, z: 8.6 }],
+    items: [['stick', 1.4, 11.2]],
+  },
+  cellar: {
+    name: 'The Cellar', W: [-6, 6, 0, 9], H: 5.2, start: 'up', floor: 'o_flags', tile: 3.4,
+    walls: { N: [oakStone(2.1), { img: 'o_cel', len: 7.8, art: 1 }, oakStone(2.1)], S: [oakStone(12)], E: [oakStone(9)], W: [oakStone(9)] },
+    decals: [oakDoor('S', 6, 'cellarstair', 'bottom', 'the Cellar Stairs', 'up', { label: 'Back up the cellar stairs', img: 'o_arch', open: null, w: 2.4, h: 3.4 })],
+    rugs: [],
+    objs: [{ k: 'img', img: 'f_barrel35', x: -4.6, z: 2, h: 1.5, r: .55 }, { k: 'img', img: 'f_barrel35', x: -3.6, z: 1.6, h: 1.3, r: .5 }, { k: 'img', img: 'f_barrel35', x: 4.4, z: 2.2, h: 1.5, r: .55 }, { k: 'img', img: 'f_basket35', x: 3.4, z: 1.5, h: .9, r: .45 }, { k: 'img', img: 'f_stool35', x: 1, z: 5, h: .7, r: .35 }],
+    lamps: [{ x: 0, y: 2.6, z: 8.6, r: 4, a: .6 }],
+    hang: [{ x: -3, y: 3.6, z: 4 }, { x: 3, y: 3.6, z: 4 }],
+    npcs: [{ id: 'hodge', img: 'vil1', x: -1.4, z: 4.6, hot: { name: 'Hodge the Cellar Mouse', lines: ['Cheese, honey and the finest elderberry cordial. Do not tell the cook how much is left.', 'It is always the same temperature down here. Cosy in the winter, cool in the summer.'] } }],
+    items: [['cone', 5, 6], ['stick', -5, 6.4]],
+  },
+};
+// round painted rugs, drawn once (top-down, red and gold or green and gold)
+function oakRug(a, b, c2) {
+  const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'); x.translate(N / 2, N / 2); x.scale(.93, .93);
+  const ring = (rx, ry, col) => { x.fillStyle = col; x.beginPath(); x.ellipse(0, 0, rx, ry, 0, 0, 7); x.fill(); };
+  ring(250, 250, '#5A2C1E'); ring(240, 240, a); ring(220, 220, c2); ring(206, 206, a); ring(168, 168, c2); ring(160, 160, b); ring(110, 110, a); ring(60, 60, c2);
+  x.strokeStyle = 'rgba(40,20,10,.5)'; x.lineWidth = 3; for (const r of [250, 220, 168, 110]) { x.beginPath(); x.ellipse(0, 0, r, r, 0, 0, 7); x.stroke(); }
+  for (let i = 0; i < 24; i++) { const an = i / 24 * 6.2832; x.fillStyle = c2; x.beginPath(); x.ellipse(Math.cos(an) * 188, Math.sin(an) * 188, 10, 5, an, 0, 7); x.fill(); }
+  x.strokeStyle = '#E8DDB8'; x.lineWidth = 3; for (let i = 0; i < 160; i++) { const an = i / 160 * 6.2832; x.beginPath(); x.moveTo(Math.cos(an) * 250, Math.sin(an) * 250); x.lineTo(Math.cos(an) * 262, Math.sin(an) * 262); x.stroke(); }
+  return cv;
+}
+
+// <<OAK-END>>
 </script>
 <script>
 // ── Save across devices: Google Drive (hidden app folder), same sign-in as Maison and Daybook. Redirect flow, no popups. ──
